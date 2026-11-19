@@ -665,6 +665,13 @@ func resourceClassHasTokensErr(err error, resourceClass string, force bool) erro
 
 // --- resolving a resource class ---
 
+// isNamespaceName reports whether resourceClass is a fully qualified resource
+// class: a non-empty namespace and name joined by a single "/".
+func isNamespaceName(resourceClass string) bool {
+	namespace, name, found := strings.Cut(resourceClass, "/")
+	return found && namespace != "" && name != "" && !strings.Contains(name, "/")
+}
+
 // parseResourceClassRef checks, without calling the API, that resourceClass
 // names a resource class either by its UUID or as namespace/name. isID
 // reports which of the two it is.
@@ -672,7 +679,7 @@ func parseResourceClassRef(resourceClass string) (id uuid.UUID, isID bool, err e
 	if id, err := uuid.Parse(resourceClass); err == nil {
 		return id, true, nil
 	}
-	if namespace, name, ok := strings.Cut(resourceClass, "/"); ok && namespace != "" && name != "" {
+	if isNamespaceName(resourceClass) {
 		return uuid.Nil, false, nil
 	}
 	return uuid.Nil, false, clierrors.New("runner.malformed_resource_class", "Malformed resource class",

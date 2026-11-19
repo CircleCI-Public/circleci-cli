@@ -1,0 +1,54 @@
+
+Token for my-org/new-runner (save this — it will not be shown again):
+fake-runner-token-value
+
+Install machine runner 3 on macOS
+
+1. Install the runner with Homebrew
+   $ brew tap circleci-public/circleci
+   $ brew install circleci-runner
+
+2. Write the runner config
+   $ export RUNNER_AUTH_TOKEN="<the token printed above>"
+   $ mkdir -p "$HOME/Library/Preferences/com.circleci.runner"
+   $ cat > "$HOME/Library/Preferences/com.circleci.runner/config.yaml" <<EOF
+runner:
+  name: "my-macos-runner"
+  working_directory: "/Users/$USER/Library/com.circleci.runner/workdir"
+  cleanup_working_directory: true
+api:
+  auth_token: "$RUNNER_AUTH_TOKEN"
+EOF
+   On CircleCI server, point the agent at your server: set the url field under api: in the config, or CIRCLECI_RUNNER_API_URL in the environment.
+
+3. Allow the notarized binary to run
+   $ spctl -a -vvv -t install "$(brew --prefix)/bin/circleci-runner"
+   $ sudo xattr -r -d com.apple.quarantine "$(brew --prefix)/bin/circleci-runner"
+
+4. Start the runner
+   $ launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/com.circleci.runner.plist
+   $ launchctl enable gui/$(id -u)/com.circleci.runner
+   $ launchctl kickstart -k gui/$(id -u)/com.circleci.runner
+   For a headless or remote session, load it in the user domain instead; see the docs page below.
+
+5. Check it is running
+   $ launchctl print gui/$(id -u)/com.circleci.runner
+   Logs: $HOME/Library/Logs/com.circleci.runner/runner.log
+
+Then run a job on it, in .circleci/config.yml:
+
+version: 2.1
+
+jobs:
+  runner:
+    machine: true
+    resource_class: my-org/new-runner
+    steps:
+      - run: echo "Hi I'm on Runners!"
+
+workflows:
+  build-workflow:
+    jobs:
+      - runner
+
+Docs: https://circleci.com/docs/runner/install-machine-runner-3-on-macos/
