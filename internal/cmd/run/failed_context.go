@@ -35,11 +35,16 @@ import (
 
 	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
+	"github.com/CircleCI-Public/circleci-cli/internal/bulkhead"
 	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
 )
 
 // maxTestFetches bounds how many failed jobs' test results are read at once.
 const maxTestFetches = 8
+
+// maxReportFetches bounds how many reads the report makes at once while it
+// gathers job lists, job details and step output.
+const maxReportFetches = 8
 
 // testReadBudget caps the time spent reading failed jobs' test results, for all
 // of them together, so the hint never slows the report by more than this. A var
@@ -76,6 +81,17 @@ func FailureReport(ctx context.Context, client *apiclient.Client, r *apiclient.R
 		return apiErr(err, r.ID.String())
 	}
 
+	jobs, err := listReportJobs(ctx, client, workflows)
+	if err != nil {
+		return err
+	}
+	if err := fetchJobDetails(ctx, client, jobs); err != nil {
+		return err
+	}
+	if err := fetchStepOutputs(ctx, client, jobs); err != nil {
+		return err
+	}
+
 	var out strings.Builder
 
 	writeRunNotices(&out, r)
@@ -83,98 +99,26 @@ func FailureReport(ctx context.Context, client *apiclient.Client, r *apiclient.R
 	var failedWorkflows []apiclient.WorkflowV3
 	var failedJobs []reportJob
 	var blocked []blockedJob
-	for _, wf := range workflows {
-		wfWritten := false
-
-		jobs, err := client.GetWorkflowJobsV3(ctx, wf.ID)
-		if err != nil {
-			return apiErr(err, wf.ID.String())
+	lastWorkflow := -1
+	for _, j := range jobs {
+		if len(j.failed) == 0 {
+			// A job blocked before it started (no credits, resource class not in
+			// plan) has no steps; its errors are the only explanation.
+			if j.detail != nil && len(j.detail.Errors) > 0 {
+				blocked = append(blocked, blockedJob{name: j.job.Name, errors: j.detail.Errors})
+			}
+			continue
 		}
 
-		for _, j := range jobs {
-			jobDetail, err := client.GetJobV3(ctx, j.ID)
-			if err != nil {
-				if httpcl.HasStatusCode(err, http.StatusNotFound) {
-					continue
-				}
-				return apiErr(err, j.ID.String())
-			}
-
-			// Collect executions that contain at least one failed step.
-			type failedExec struct {
-				exec  apiclient.JobV3Execution
-				steps []apiclient.JobV3Step // only the failed steps
-			}
-			var failed []failedExec
-			for _, exec := range jobDetail.Executions {
-				var failedSteps []apiclient.JobV3Step
-				for _, step := range exec.Steps {
-					if step.Outcome == "failed" {
-						failedSteps = append(failedSteps, step)
-					}
-				}
-				if len(failedSteps) > 0 {
-					failed = append(failed, failedExec{exec: exec, steps: failedSteps})
-				}
-			}
-			if len(failed) == 0 {
-				// A job blocked before it started (no credits, resource class not in
-				// plan) has no steps; its errors are the only explanation.
-				if len(jobDetail.Errors) > 0 {
-					blocked = append(blocked, blockedJob{name: j.Name, errors: jobDetail.Errors})
-				}
-				continue
-			}
-
-			// Lazy-write the workflow header the first time we have output for it.
-			if !wfWritten {
-				fmt.Fprintf(&out, "## workflow: %s\n\n", wf.Name)
-				wfWritten = true
-				failedWorkflows = append(failedWorkflows, wf)
-			}
-			failedJobs = append(failedJobs, reportJob{name: j.Name, id: j.ID})
-
-			totalExecs := len(jobDetail.Executions)
-			failedCount := len(failed)
-
-			for _, fe := range failed {
-				// Job header: include execution index and failure count only for
-				// parallel jobs (more than one execution total).
-				if totalExecs > 1 {
-					fmt.Fprintf(&out, "### job: %s (execution %d, %d of %d failed)\n\n",
-						j.Name, fe.exec.Index, failedCount, totalExecs)
-				} else {
-					fmt.Fprintf(&out, "### job: %s\n\n", j.Name)
-				}
-
-				for _, step := range fe.steps {
-					if step.ExitCode != nil {
-						fmt.Fprintf(&out, "#### step %d: %s [exit: %d]\n\n", step.Num, step.Name, *step.ExitCode)
-					} else {
-						fmt.Fprintf(&out, "#### step %d: %s\n\n", step.Num, step.Name)
-					}
-
-					condensed, err := client.GetJobStdoutCondensed(ctx, j.ID, fe.exec.Index, step.Num)
-					if err != nil {
-						if httpcl.HasStatusCode(err, http.StatusNotFound) {
-							condensed = nil
-						} else {
-							return apiErr(err, fmt.Sprintf("step %d of job %s", step.Num, j.ID))
-						}
-					}
-
-					if len(bytes.TrimSpace(condensed)) == 0 {
-						out.WriteString("(no output)\n\n")
-					} else {
-						out.Write(condensed)
-						if !bytes.HasSuffix(condensed, []byte("\n")) {
-							out.WriteString("\n")
-						}
-						out.WriteString("\n")
-					}
-				}
-			}
+		// Write the workflow header the first time it has a job with output.
+		if j.workflow != lastWorkflow {
+			wf := workflows[j.workflow]
+			fmt.Fprintf(&out, "## workflow: %s\n\n", wf.Name)
+			failedWorkflows = append(failedWorkflows, wf)
+			lastWorkflow = j.workflow
 		}
+		failedJobs = append(failedJobs, reportJob{name: j.job.Name, id: j.job.ID})
+		writeFailedJob(&out, j)
 	}
 
 	writeBlockedJobs(&out, blocked)
@@ -185,6 +129,147 @@ func FailureReport(ctx context.Context, client *apiclient.Client, r *apiclient.R
 		iostream.Print(ctx, out.String())
 	}
 	return nil
+}
+
+// failureJob is a job the report may cover, and what the report has read
+// about it.
+type failureJob struct {
+	workflow int // index into the run's workflows
+	job      apiclient.WorkflowJobV3
+	detail   *apiclient.JobV3 // nil when the API has no detail for the job (404)
+	failed   []failedExec     // the executions with at least one failed step
+}
+
+// failedExec is an execution of a job and its failed steps.
+type failedExec struct {
+	exec  apiclient.JobV3Execution
+	steps []*failedStep
+}
+
+// failedStep is a failed step and its condensed output.
+type failedStep struct {
+	step   apiclient.JobV3Step
+	output []byte
+}
+
+// listReportJobs lists every workflow's jobs, in workflow order then job order,
+// leaving out the jobs that succeeded: they have no failed step and no errors,
+// so reading their detail only slows the report down.
+func listReportJobs(ctx context.Context, client *apiclient.Client, workflows []apiclient.WorkflowV3) ([]*failureJob, error) {
+	lists := make([][]apiclient.WorkflowJobV3, len(workflows))
+	err := bulkhead.Do(ctx, maxReportFetches, workflows, func(wf apiclient.WorkflowV3, i int) error {
+		jobs, err := client.GetWorkflowJobsV3(ctx, wf.ID)
+		if err != nil {
+			return apiErr(err, wf.ID.String())
+		}
+		lists[i] = jobs
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var jobs []*failureJob
+	for wi, list := range lists {
+		for _, j := range list {
+			if j.Succeeded() {
+				continue
+			}
+			jobs = append(jobs, &failureJob{workflow: wi, job: j})
+		}
+	}
+	return jobs, nil
+}
+
+// fetchJobDetails reads each job's detail and picks out its failed steps. A job
+// the API has no detail for (404: a job that never ran) is left without one.
+func fetchJobDetails(ctx context.Context, client *apiclient.Client, jobs []*failureJob) error {
+	return bulkhead.Do(ctx, maxReportFetches, jobs, func(j *failureJob, _ int) error {
+		detail, err := client.GetJobV3(ctx, j.job.ID)
+		if err != nil {
+			if httpcl.HasStatusCode(err, http.StatusNotFound) {
+				return nil
+			}
+			return apiErr(err, j.job.ID.String())
+		}
+		j.detail = detail
+		for _, exec := range detail.Executions {
+			var steps []*failedStep
+			for _, step := range exec.Steps {
+				if step.Outcome == "failed" {
+					steps = append(steps, &failedStep{step: step})
+				}
+			}
+			if len(steps) > 0 {
+				j.failed = append(j.failed, failedExec{exec: exec, steps: steps})
+			}
+		}
+		return nil
+	})
+}
+
+// fetchStepOutputs reads the condensed output of every failed step of every
+// job, all of them at once rather than job by job: a parallel job whose
+// executions all failed has one slow read per execution.
+func fetchStepOutputs(ctx context.Context, client *apiclient.Client, jobs []*failureJob) error {
+	type stepRead struct {
+		jobID uuid.UUID
+		exec  int
+		step  *failedStep
+	}
+	var reads []stepRead
+	for _, j := range jobs {
+		for _, fe := range j.failed {
+			for _, s := range fe.steps {
+				reads = append(reads, stepRead{jobID: j.job.ID, exec: fe.exec.Index, step: s})
+			}
+		}
+	}
+
+	return bulkhead.Do(ctx, maxReportFetches, reads, func(rd stepRead, _ int) error {
+		output, err := client.GetJobStdoutCondensed(ctx, rd.jobID, rd.exec, rd.step.step.Num)
+		if err != nil {
+			if httpcl.HasStatusCode(err, http.StatusNotFound) {
+				return nil
+			}
+			return apiErr(err, fmt.Sprintf("step %d of job %s", rd.step.step.Num, rd.jobID))
+		}
+		rd.step.output = output
+		return nil
+	})
+}
+
+// writeFailedJob writes a job's failed executions and steps, with their output.
+func writeFailedJob(out *strings.Builder, j *failureJob) {
+	totalExecs := len(j.detail.Executions)
+	for _, fe := range j.failed {
+		// Job header: include execution index and failure count only for
+		// parallel jobs (more than one execution total).
+		if totalExecs > 1 {
+			fmt.Fprintf(out, "### job: %s (execution %d, %d of %d failed)\n\n",
+				j.job.Name, fe.exec.Index, len(j.failed), totalExecs)
+		} else {
+			fmt.Fprintf(out, "### job: %s\n\n", j.job.Name)
+		}
+
+		for _, s := range fe.steps {
+			if s.step.ExitCode != nil {
+				fmt.Fprintf(out, "#### step %d: %s [exit: %d]\n\n", s.step.Num, s.step.Name, *s.step.ExitCode)
+			} else {
+				fmt.Fprintf(out, "#### step %d: %s\n\n", s.step.Num, s.step.Name)
+			}
+
+			if len(bytes.TrimSpace(s.output)) == 0 {
+				out.WriteString("(no output)\n\n")
+				continue
+			}
+			out.Write(s.output)
+			if !bytes.HasSuffix(s.output, []byte("\n")) {
+				out.WriteString("\n")
+			}
+			out.WriteString("\n")
+		}
+	}
 }
 
 // writeRunNotices writes the run's own errors and warnings.

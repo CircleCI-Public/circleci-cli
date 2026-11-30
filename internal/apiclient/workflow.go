@@ -253,16 +253,27 @@ type WorkflowJobV3 struct {
 // current_outcome, so that is read when outcome is empty. A job still running
 // is not failed, whatever its current_outcome says.
 func (w WorkflowJobV3) Failed() bool {
-	outcome := w.Outcome
-	if outcome == "" && w.Phase == PhaseEnded {
-		outcome = w.CurrentOutcome
-	}
-	switch outcome {
+	switch w.endedOutcome() {
 	case "failed", "errored", "infrastructure_fail", "timedout":
 		return true
 	default:
 		return false
 	}
+}
+
+// Succeeded reports whether the job ended successfully, reading current_outcome
+// the same way Failed does. A job still running has not succeeded.
+func (w WorkflowJobV3) Succeeded() bool {
+	return w.endedOutcome() == "succeeded"
+}
+
+// endedOutcome is the job's outcome, falling back to current_outcome for an
+// ended job that reports only that.
+func (w WorkflowJobV3) endedOutcome() string {
+	if w.Outcome == "" && w.Phase == PhaseEnded {
+		return w.CurrentOutcome
+	}
+	return w.Outcome
 }
 
 // Status derives a display status from phase and outcome.
