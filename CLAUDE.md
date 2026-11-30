@@ -111,6 +111,8 @@ cmd/ci/                   Release-time helper programs run from the Taskfile's c
                           release (the release PR — see RELEASE.md), packagecloud,
                           cloudsmith, virustotal. Never shipped.
 acceptance/               Acceptance tests — exec the compiled binary against fake servers.
+                          acceptance/live is the exception: anonymous calls against the
+                          real circleci.com, opt-in (task ci:live), run by CI on a schedule.
 agents/                   Design guidelines (normative — see above).
 clikit/                   Terminal I/O + presentation layer — its own Go module, published
                           for extension authors (below).
@@ -363,6 +365,8 @@ through `iostream.Streams`.
 | `CIRCLE_SHA_WAIT_MS` | Shortens how long `run watch` waits for a SHA to appear, and `preflight run` for its run to start |
 | `CIRCLE_PREFLIGHT_ID` | Fixes the UUID `preflight run` uses for its branch, so tests can register its run in advance |
 | `__CIRCLE_UPDATE_FORCE` | Bypasses the update notifier's TTY/dev-build gates and supplies the version to treat as current (`internal/update`). Double-underscore = internal, never user-set |
+| `CIRCLE_LIVE_TESTS` | `CIRCLE_LIVE_TESTS=1` runs `acceptance/live`, which calls circleci.com with no token. Off by default; `task ci:live` sets it. Read by the test, not the CLI |
+| `CIRCLE_LIVE_HOST` | Points `acceptance/live` at another host — staging, or a local server answering 401 to check the tests can fail. Read by the test, not the CLI |
 | `__CIRCLE_INSTALL_METHOD` | Makes `installmethod` report the named install method (e.g. `homebrew`) instead of detecting it, so acceptance tests can check each upgrade command. Double-underscore = internal, never user-set |
 
 ---

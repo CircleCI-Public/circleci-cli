@@ -420,6 +420,14 @@ tasks:
       - mkdir -p {{.RESULTS_DIR}}
       - circleci testsuite run "{{.NAME}}"
 
+  ci:live:
+    desc: Run the live tests — anonymous calls against circleci.com (needs the network)
+    env:
+      CIRCLE_LIVE_TESTS: '1'
+    cmds:
+      - mkdir -p {{.RESULTS_DIR}}
+      - go tool -modfile tools/go.mod gotestsum --junitfile="{{.RESULTS_DIR}}/live.xml" -- -count=1 ./acceptance/live/...
+
   ci:check:
     desc: Check no uncommitted diffs after generate/fmt/tidy
     cmds:

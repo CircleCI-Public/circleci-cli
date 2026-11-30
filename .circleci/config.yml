@@ -163,6 +163,16 @@ jobs:
           name: Verify circleci/circleci-cli:v1-alpine
           command: docker run --rm circleci/circleci-cli:v1-alpine sh -c 'uname -m; circleci version'
 
+  # Calls circleci.com with no token, as a user without one would, so the API
+  # starting to turn away anonymous callers fails here rather than in a user's
+  # report (AEX-184). See acceptance/live.
+  live:
+    executor: linux
+    steps:
+      - setup
+      - run: task ci:live
+      - store_results
+
   # Opens or updates the release PR (see RELEASE.md).
   release-pr:
     executor: linux
@@ -201,7 +211,11 @@ jobs:
     type: no-op
 
 workflows:
+  # A schedule runs only the live workflow below, never the full build.
   ci:
+    when:
+      not:
+        equal: [scheduled_pipeline, << pipeline.trigger_source >>]
     jobs:
       # gh-pages holds only generated HTML — never run CI on it. Entry jobs (no
       # `requires`) must opt out explicitly; downstream jobs are gated by these.
@@ -336,3 +350,20 @@ workflows:
           filters:
             branches:
               only: main
+
+      # After every push to main, the release included: a release is when an
+      # anonymous-auth regression would otherwise first reach users.
+      - live:
+          requires:
+            - deploy
+          filters:
+            branches:
+              only: main
+
+  # Run by the project's scheduled trigger, so a server-side regression is caught
+  # on a day nothing in this repo changes.
+  live:
+    when:
+      equal: [scheduled_pipeline, << pipeline.trigger_source >>]
+    jobs:
+      - live
