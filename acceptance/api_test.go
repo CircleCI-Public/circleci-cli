@@ -337,6 +337,72 @@ func TestAPI_NotFound(t *testing.T) {
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
+func TestAPI_Hint_DedicatedCommand(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	fake.AddRunV3(getRunID, runTestProjectID,
+		fakeRunV3(getRunID, runTestProjectID, "ended", "succeeded", "main", "abc1234def5678"))
+
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"api", "api/v3/runs/" + getRunID},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 0))
+	assert.Check(t, cmp.Contains(result.Stderr, "circleci run get"))
+	assert.Check(t, !strings.Contains(result.Stdout, "hint:"), "the hint must stay off stdout")
+	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+}
+
+func TestAPI_Hint_NotForWrites(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"api", "-X", "POST", "-d", "{}", "api/v3/runs/" + getRunID},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, !strings.Contains(result.Stderr, "hint:"), "a write has no dedicated read command to suggest")
+}
+
+func TestAPI_EmptyIDSegment(t *testing.T) {
+	for name, path := range map[string]string{
+		"empty": "api/v2/workflow//job",
+		"null":  "api/v2/workflow/null/job",
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := fakes.NewCircleCI(t)
+
+			env := testenv.New(t)
+			env.Token = testToken
+			env.CircleCIURL = fake.URL()
+
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary:  binaryPath,
+				Args:    []string{"api", path},
+				Env:     env.Environ(),
+				WorkDir: t.TempDir(),
+			})
+
+			assert.Check(t, cmp.Equal(result.ExitCode, 2)) // ExitBadArguments
+			assert.Check(t, cmp.Equal(result.Stdout, ""))
+			assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+		})
+	}
+}
+
 func TestAPI_NoToken(t *testing.T) {
 	env := testenv.New(t)
 

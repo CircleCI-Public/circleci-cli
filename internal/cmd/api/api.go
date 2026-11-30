@@ -93,6 +93,11 @@ func NewAPICmd() *cobra.Command {
 			cmdutil.SetTelemetryProp(ctx, "api_path", args[0])
 			cmdutil.SetTelemetryProp(ctx, "api_endpoint", endpointTemplate(args[0]))
 
+			// Fail before any work when an ID was missing from the path.
+			if err := checkPathSegments(args[0]); err != nil {
+				return err
+			}
+
 			client, cliErr := cmdutil.LoadClient(ctx)
 			if cliErr != nil {
 				return cliErr
@@ -142,6 +147,14 @@ func run(ctx context.Context, client *apiclient.Client, thepath, method string, 
 	}
 	method = strings.ToUpper(method)
 	cmdutil.SetEnum(ctx, "api_method", method, http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete)
+
+	// Point at the dedicated command before the request, so the hint shows
+	// even when the request fails. The request still runs and stdout is unchanged.
+	if method == http.MethodGet {
+		if hint := dedicatedCommandHint(endpointTemplate(thepath)); hint != "" {
+			iostream.ErrPrintf(ctx, "hint: %s\n", hint)
+		}
+	}
 
 	thepath = strings.TrimPrefix(thepath, "/")
 

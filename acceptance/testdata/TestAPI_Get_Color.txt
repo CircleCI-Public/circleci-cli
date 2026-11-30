@@ -1,3 +1,4 @@
+hint: this endpoint has a dedicated command: circleci run get <run-id> (see circleci run --help)
 [1;37m{[m
   [1;34m"data"[m[1;37m:[m [1;37m{[m
     [1;34m"attributes"[m[1;37m:[m [1;37m{[m

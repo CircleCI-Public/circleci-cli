@@ -1,0 +1,5 @@
+error: Segment 4 of the path "api/v2/workflow//job" is empty, so an ID was missing when the path was built.
+
+Suggestions:
+  • Check the command or script that builds the path and make sure the ID is set.
+  • Run `circleci api --help` for the path format.
