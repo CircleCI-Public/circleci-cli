@@ -50,6 +50,16 @@ type TriggerEventSourceSchedule struct {
 	CronExpression string `json:"cron_expression,omitempty"`
 }
 
+// TriggerSchedule is the schedule a scheduled trigger is written with. Name is
+// the trigger's label; AttributionActor is "current" (the requesting user) or
+// "system". The API takes no time zone: the cron expression is evaluated as the
+// scheduler defines it. On update an empty field is left as it is.
+type TriggerSchedule struct {
+	Name             string `json:"name,omitempty"`
+	CronExpression   string `json:"cron_expression,omitempty"`
+	AttributionActor string `json:"attribution_actor,omitempty"`
+}
+
 // TriggerEventSource describes the event source for a trigger.
 type TriggerEventSource struct {
 	Provider string                      `json:"provider"`
@@ -151,6 +161,7 @@ type triggerCreateAttrs struct {
 	Event      *triggerEventAttrs `json:"event,omitempty"`
 	Config     *triggerRefAttrs   `json:"config,omitempty"`
 	Checkout   *triggerRefAttrs   `json:"checkout,omitempty"`
+	Parameters map[string]any     `json:"parameters,omitempty"`
 }
 
 type triggerCreateRefs struct {
@@ -197,6 +208,9 @@ type CreateTriggerInput struct {
 	Rules                []TriggerRule
 	ConfigRef            string
 	CheckoutRef          string
+	// Schedule and Parameters apply to the schedule provider only.
+	Schedule   *TriggerSchedule
+	Parameters map[string]any
 }
 
 // CreateTrigger creates a new trigger for a project's pipeline definition via
@@ -209,8 +223,13 @@ func (c *Client) CreateTrigger(ctx context.Context, input CreateTriggerInput) (*
 	case eventTypeWebhook:
 		event.Webhook = &webhookAttrs{}
 	case eventTypeSchedule:
-		// A schedule's cron expression has no flag yet, so the server rejects the
-		// create rather than inventing one.
+		if input.Schedule != nil {
+			raw, err := json.Marshal(input.Schedule)
+			if err != nil {
+				return nil, err
+			}
+			event.Schedule = raw
+		}
 	default:
 		event.VCS = &vcsAttrs{
 			Provider:     input.Provider,
@@ -222,7 +241,7 @@ func (c *Client) CreateTrigger(ctx context.Context, input CreateTriggerInput) (*
 		}
 	}
 
-	attrs := triggerCreateAttrs{Event: event}
+	attrs := triggerCreateAttrs{Event: event, Parameters: input.Parameters}
 	if input.ConfigRef != "" {
 		attrs.Config = &triggerRefAttrs{Ref: input.ConfigRef}
 	}
@@ -260,6 +279,11 @@ type UpdateTriggerInput struct {
 	Rules       []TriggerRule
 	ConfigRef   *string
 	CheckoutRef *string
+	// Schedule changes the fields of a scheduled trigger's schedule that it sets.
+	// Parameters replaces its pipeline parameters wholesale; the API clears them
+	// on an empty non-nil map, though the CLI has no flag that sends one.
+	Schedule   *TriggerSchedule
+	Parameters map[string]any
 }
 
 // triggerUpdateBody is the document POST /api/v3/triggers/{id}/update accepts. Unlike
@@ -270,24 +294,32 @@ type triggerUpdateBody struct {
 	Event      *triggerUpdateEvent `json:"event,omitempty"`
 	Config     *triggerRefAttrs    `json:"config,omitempty"`
 	Checkout   *triggerRefAttrs    `json:"checkout,omitempty"`
+	Parameters map[string]any      `json:"parameters,omitzero"` // omitzero keeps an empty map: it clears
 }
 
-// triggerUpdateEvent carries the event filter. The event source itself is fixed
-// when the trigger is created.
+// triggerUpdateEvent carries the event filter and, for a scheduled trigger, its
+// schedule. The event source itself is fixed when the trigger is created.
 type triggerUpdateEvent struct {
-	Filter *triggerFilterAttrs `json:"filter,omitempty"`
+	Filter   *triggerFilterAttrs `json:"filter,omitempty"`
+	Schedule *TriggerSchedule    `json:"schedule,omitempty"`
 }
 
 // UpdateTrigger changes a trigger via POST /api/v3/triggers/{id}/update and returns
 // the trigger as it now stands.
 func (c *Client) UpdateTrigger(ctx context.Context, id string, input UpdateTriggerInput) (*Trigger, error) {
-	body := triggerUpdateBody{IsDisabled: input.Disabled}
+	body := triggerUpdateBody{IsDisabled: input.Disabled, Parameters: input.Parameters}
 	if input.EventPreset != nil || input.Rules != nil {
 		filter := &triggerFilterAttrs{Rules: input.Rules}
 		if input.EventPreset != nil {
 			filter.Preset = *input.EventPreset
 		}
 		body.Event = &triggerUpdateEvent{Filter: filter}
+	}
+	if input.Schedule != nil {
+		if body.Event == nil {
+			body.Event = &triggerUpdateEvent{}
+		}
+		body.Event.Schedule = input.Schedule
 	}
 	if input.ConfigRef != nil {
 		body.Config = &triggerRefAttrs{Ref: *input.ConfigRef}

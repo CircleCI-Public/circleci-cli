@@ -90,7 +90,7 @@ var overBudget = map[string]int{
 	"circleci/policy/test":            48,
 	"circleci/project":                42,
 	"circleci/project/create":         41,
-	"circleci/project/trigger/create": 41,
+	"circleci/project/trigger/create": 47,
 	"circleci/run/get":                53,
 	"circleci/run/list":               45,
 	"circleci/run/watch":              48,

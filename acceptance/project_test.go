@@ -1038,6 +1038,93 @@ func TestProjectTriggerCreate_ForgejoByFullName(t *testing.T) {
 	})
 }
 
+func TestProjectTriggerCreate_Schedule(t *testing.T) {
+	fake, env := setupTriggerFake(t)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary: binaryPath,
+		Args: []string{
+			"project", "trigger", "create",
+			"--project", "gh/myorg/alpha",
+			"--pipeline-definition-id", triggerPipelineDefID,
+			"--provider", "schedule",
+			"--event-name", "weekly",
+			"--cron", "0 8 * * 1",
+			"--config-ref", "main",
+			"--checkout-ref", "main",
+			"--param", "deploy=true",
+			"--param", "retries=3",
+		},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+	assert.Check(t, cmp.Contains(result.Stdout, triggerID))
+
+	t.Run("check request", func(t *testing.T) {
+		assert.Check(t, cmp.DeepEqual(fake.LastRequest(), &httprecorder.Request{
+			Method: http.MethodPost,
+			URL:    url.URL{Path: "/api/v3/triggers", RawQuery: "filter%5Bproject_id%5D=" + triggerProjectID},
+			Header: http.Header{
+				"Authorization": {"Bearer test-token"},
+				"User-Agent":    {httpcl.UserAgent(runtime.GOOS, runtime.GOARCH, "dev", "")},
+			},
+			Body: new(`{"data":{"attributes":{"is_disabled":false,"event":{"type":"schedule","schedule":{"name":"weekly","cron_expression":"0 8 * * 1","attribution_actor":"current"}},"config":{"ref":"main"},"checkout":{"ref":"main"},"parameters":{"deploy":true,"retries":3}},"references":{"pipeline":{"id":"` + triggerPipelineDefID + `"}}}}`),
+		}, ignoreCommonHeaders))
+	})
+}
+
+func TestProjectTriggerCreate_ScheduleInvalidArgs(t *testing.T) {
+	_, env := setupTriggerFake(t)
+	schedule := []string{"project", "trigger", "create", "--project", "gh/myorg/alpha",
+		"--pipeline-definition-id", triggerPipelineDefID, "--provider", "schedule"}
+
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"missing cron", []string{"--event-name", "w", "--config-ref", "main", "--checkout-ref", "main"}, "--cron is required"},
+		{"missing event name", []string{"--cron", "0 8 * * 1", "--config-ref", "main", "--checkout-ref", "main"}, "--event-name is required"},
+		{"missing checkout ref", []string{"--event-name", "w", "--cron", "0 8 * * 1", "--config-ref", "main"}, "--checkout-ref is required"},
+		{"bad cron", []string{"--event-name", "w", "--cron", "0 8 *", "--config-ref", "main", "--checkout-ref", "main"}, "exactly 5 fields"},
+		{"cron month name", []string{"--event-name", "w", "--cron", "0 8 1 JAN *", "--config-ref", "main", "--checkout-ref", "main"}, "may use only numbers"},
+		{"bad actor", []string{"--event-name", "w", "--cron", "0 8 * * 1", "--config-ref", "main", "--checkout-ref", "main", "--attribution-actor", "bob"}, "must be current or system"},
+		{"bad param", []string{"--event-name", "w", "--cron", "0 8 * * 1", "--config-ref", "main", "--checkout-ref", "main", "--param", "oops"}, "expected key=value"},
+		{"preset", []string{"--event-name", "w", "--cron", "0 8 * * 1", "--config-ref", "main", "--checkout-ref", "main", "--event-preset", "all-pushes"}, "does not apply"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary:  binaryPath,
+				Args:    append(append([]string{}, schedule...), tt.args...),
+				Env:     env.Environ(),
+				WorkDir: t.TempDir(),
+			})
+			assert.Check(t, cmp.Equal(result.ExitCode, 2), "stderr: %s", result.Stderr)
+			assert.Check(t, cmp.Contains(result.Stderr, tt.want))
+		})
+	}
+}
+
+func TestProjectTriggerCreate_ScheduleFlagsNeedScheduleProvider(t *testing.T) {
+	_, env := setupTriggerFake(t)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary: binaryPath,
+		Args: []string{
+			"project", "trigger", "create", "--project", "gh/myorg/alpha",
+			"--pipeline-definition-id", triggerPipelineDefID, "--repo-id", "123", "--cron", "0 8 * * 1",
+		},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 2), "stderr: %s", result.Stderr)
+	assert.Check(t, cmp.Contains(result.Stderr, "--cron only applies to --provider schedule"))
+}
+
 // A Forgejo repository named by id alone needs no full name.
 func TestProjectTriggerCreate_ForgejoByID(t *testing.T) {
 	fake, env := setupTriggerFake(t)
@@ -1192,6 +1279,83 @@ func TestProjectTriggerUpdate(t *testing.T) {
 			Body: new(`{"is_disabled":true,"event":{"filter":{"preset":"only-tags"}}}`),
 		}, ignoreCommonHeaders))
 	})
+}
+
+func TestProjectTriggerUpdate_Schedule(t *testing.T) {
+	fake, env := setupTriggerFake(t)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"project", "trigger", "update", triggerID, "--cron", "0 17 * * 5", "--param", "deploy=false"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+
+	t.Run("check request", func(t *testing.T) {
+		assert.Check(t, cmp.DeepEqual(fake.LastRequest(), &httprecorder.Request{
+			Method: http.MethodPost,
+			URL:    url.URL{Path: "/api/v3/triggers/" + triggerID + "/update"},
+			Header: http.Header{
+				"Authorization": {"Bearer test-token"},
+				"User-Agent":    {httpcl.UserAgent(runtime.GOOS, runtime.GOARCH, "dev", "")},
+			},
+			Body: new(`{"event":{"schedule":{"cron_expression":"0 17 * * 5"}},"parameters":{"deploy":false}}`),
+		}, ignoreCommonHeaders))
+	})
+}
+
+func TestProjectTriggerUpdate_ScheduleNameAndActor(t *testing.T) {
+	fake, env := setupTriggerFake(t)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"project", "trigger", "update", triggerID, "--event-name", "nightly", "--attribution-actor", "system"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+
+	t.Run("check request", func(t *testing.T) {
+		assert.Check(t, cmp.DeepEqual(fake.LastRequest(), &httprecorder.Request{
+			Method: http.MethodPost,
+			URL:    url.URL{Path: "/api/v3/triggers/" + triggerID + "/update"},
+			Header: http.Header{
+				"Authorization": {"Bearer test-token"},
+				"User-Agent":    {httpcl.UserAgent(runtime.GOOS, runtime.GOARCH, "dev", "")},
+			},
+			Body: new(`{"event":{"schedule":{"name":"nightly","attribution_actor":"system"}}}`),
+		}, ignoreCommonHeaders))
+	})
+}
+
+func TestProjectTriggerUpdate_InvalidSchedule(t *testing.T) {
+	_, env := setupTriggerFake(t)
+
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"cron field count", []string{"--cron", "daily"}, "exactly 5 fields"},
+		{"cron day name", []string{"--cron", "0 8 * * MON"}, "may use only numbers"},
+		{"empty event name", []string{"--event-name", ""}, "--event-name cannot be empty"},
+		{"bad actor", []string{"--attribution-actor", "bob"}, "must be current or system"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary:  binaryPath,
+				Args:    append([]string{"project", "trigger", "update", triggerID}, tt.args...),
+				Env:     env.Environ(),
+				WorkDir: t.TempDir(),
+			})
+			assert.Check(t, cmp.Equal(result.ExitCode, 2), "stderr: %s", result.Stderr)
+			assert.Check(t, cmp.Contains(result.Stderr, tt.want))
+		})
+	}
 }
 
 func TestProjectTriggerUpdate_Enable(t *testing.T) {

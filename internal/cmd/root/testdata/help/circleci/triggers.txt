@@ -20,6 +20,13 @@ The `--provider` flag names the event source. `github_app` is the default.
 The GitHub providers and `origin` need `--repo-id`, the repository's external ID
 as the provider knows it. `webhook` and `schedule` do not.
 
+`schedule` needs `--event-name` (its label), `--cron` (five fields, for example
+`"0 8 * * 1"` for Mondays at 08:00, with days and months as numbers) and both `--config-ref` and `--checkout-ref` (a branch
+or tag). `--param key=value` sets the pipeline parameters each run gets, and
+`--attribution-actor system` runs them as the CircleCI system user instead of you. The API
+takes no time zone. `project trigger update` changes `--cron`, `--event-name`,
+`--attribution-actor` and `--param` later.
+
 `origin` additionally needs `--repo-full-name`, the repository's `owner/repo` name.
 Origin addresses repositories by owner and name and offers no lookup by id, so the name
 is what resolves the repository; a name and an ID that disagree are rejected. The GitHub
