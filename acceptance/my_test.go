@@ -254,7 +254,7 @@ func TestMyRuns_FailureReport(t *testing.T) {
 		fakeMyRunV3("e0000000-0000-4000-8000-00000000b003", projectID, "ended", "failed", "https://github.com/acme/api", "main", "abc1234def5678", "2026-06-19T09:00:00Z"),
 	)
 	fake.AddRunWorkflowsV3(failingRunID, fakeWorkflowV3(wfID, "build", failingRunID, projectID, "started", "failed"))
-	fake.AddWorkflowJobsV3(wfID, fakeJobV3(jobID, "compile", wfID, projectID))
+	fake.AddWorkflowJobsV3(wfID, failedJobListing(jobID, "compile", wfID, projectID))
 
 	now := time.Date(2020, 1, 1, 12, 0, 0, 0, time.UTC).Format(v3TimeFormat)
 	fake.AddJobV3(fakes.JobV3{

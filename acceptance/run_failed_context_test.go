@@ -58,7 +58,7 @@ func TestRunGet_FailedContext(t *testing.T) {
 	fake.AddRunV3(fcRunID, runTestProjectID, fakeRunV3(fcRunID, runTestProjectID, "ended", "failed", "main", "abc1234def5678"))
 	fake.AddRunWorkflowsV3(fcRunID, fakeWorkflowV3(fcWfID, "build", fcRunID, runTestProjectID, "ended", "failed"))
 	fake.AddWorkflowJobsV3(fcWfID,
-		fakeJobV3(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
+		failedJobListing(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
 		fakeJobV3(fcJob3ID, "lint", fcWfID, runTestProjectID),
 	)
 
@@ -73,7 +73,8 @@ func TestRunGet_FailedContext(t *testing.T) {
 	})
 	fake.AddJobStdoutCondensed(fcJob1ID, 0, 101, []byte("FAILURE: 2 tests failed\n"))
 
-	// A succeeded job in the same workflow contributes no output at all.
+	// A succeeded job in the same workflow contributes no output at all, and the
+	// report never reads its detail.
 	fake.AddJobV3(fakes.JobV3{
 		ID: fcJob3ID, Name: "lint", Type: "build", Phase: "ended", Outcome: "succeeded",
 		StartedAt: now, EndedAt: now, WorkflowID: fcWfID, ProjectID: runTestProjectID,
@@ -96,6 +97,9 @@ func TestRunGet_FailedContext(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 0))
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
 	assert.Check(t, cmp.Equal(result.Stderr, ""))
+	for _, req := range fake.AllRequests() {
+		assert.Check(t, req.URL.Path != "/api/v3/jobs/"+fcJob3ID, "read the detail of a job that succeeded")
+	}
 }
 
 // TestRunGet_FailedContext_ParallelExecution exercises a parallel job (two
@@ -107,7 +111,7 @@ func TestRunGet_FailedContext_ParallelExecution(t *testing.T) {
 	fake.AddRunV3(fcRunID, runTestProjectID, fakeRunV3(fcRunID, runTestProjectID, "ended", "failed", "main", "abc1234def5678"))
 	fake.AddRunWorkflowsV3(fcRunID, fakeWorkflowV3(fcWfID, "build", fcRunID, runTestProjectID, "ended", "failed"))
 	fake.AddWorkflowJobsV3(fcWfID,
-		fakeJobV3(fcJob2ID, "deploy", fcWfID, runTestProjectID),
+		failedJobListing(fcJob2ID, "deploy", fcWfID, runTestProjectID),
 	)
 
 	now := time.Date(2020, 1, 1, 12, 0, 0, 0, time.UTC).Format(v3TimeFormat)
@@ -248,8 +252,8 @@ func TestRunGet_FailedContext_JobNotFound(t *testing.T) {
 	// fcJob4ID is intentionally NOT registered with AddJobV3 — the fake returns
 	// 404 for it, simulating a not-run job in the workflow job list.
 	fake.AddWorkflowJobsV3(fcWfID,
-		fakeJobV3(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
-		fakeJobV3(fcJob4ID, "deploy.release-reporting", fcWfID, runTestProjectID),
+		failedJobListing(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
+		notRunJobListing(fcJob4ID, "deploy.release-reporting", fcWfID, runTestProjectID),
 	)
 
 	now := time.Date(2020, 1, 1, 12, 0, 0, 0, time.UTC).Format(v3TimeFormat)
@@ -302,6 +306,20 @@ func TestRunGet_FailedContext_WorkflowsNotFound(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.Stderr, ""))
 }
 
+// failedJobListing is a job as the job list shows it once it has failed.
+func failedJobListing(id, name, workflowID, projectID string) fakes.JobV3 {
+	j := fakeJobV3(id, name, workflowID, projectID)
+	j.Outcome = "failed"
+	return j
+}
+
+// notRunJobListing is a job as the job list shows it when it never ran.
+func notRunJobListing(id, name, workflowID, projectID string) fakes.JobV3 {
+	j := fakeJobV3(id, name, workflowID, projectID)
+	j.Outcome = "not_run"
+	return j
+}
+
 // addFailedStepJob registers a single-execution job with one failed step and its
 // condensed output, the shape the next-steps tests need many of.
 func addFailedStepJob(fake *fakes.CircleCI, jobID, name, workflowID string) {
@@ -335,8 +353,8 @@ func TestRunGet_FailedContext_NextSteps_FailedTests(t *testing.T) {
 	fake.AddRunV3(fcRunID, runTestProjectID, fakeRunV3(fcRunID, runTestProjectID, "ended", "failed", "main", "abc1234def5678"))
 	fake.AddRunWorkflowsV3(fcRunID, fakeWorkflowV3(fcWfID, "build", fcRunID, runTestProjectID, "ended", "failed"))
 	fake.AddWorkflowJobsV3(fcWfID,
-		fakeJobV3(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
-		fakeJobV3(fcJob2ID, "lint", fcWfID, runTestProjectID),
+		failedJobListing(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
+		failedJobListing(fcJob2ID, "lint", fcWfID, runTestProjectID),
 	)
 	addFailedStepJob(fake, fcJob1ID, "run-tests", fcWfID)
 	addFailedStepJob(fake, fcJob2ID, "lint", fcWfID)
@@ -368,7 +386,7 @@ func TestRunGet_FailedContext_NextSteps_TestsEndpointErrors(t *testing.T) {
 	fake := fakes.NewCircleCI(t)
 	fake.AddRunV3(fcRunID, runTestProjectID, fakeRunV3(fcRunID, runTestProjectID, "ended", "failed", "main", "abc1234def5678"))
 	fake.AddRunWorkflowsV3(fcRunID, fakeWorkflowV3(fcWfID, "build", fcRunID, runTestProjectID, "ended", "failed"))
-	fake.AddWorkflowJobsV3(fcWfID, fakeJobV3(fcJob1ID, "run-tests", fcWfID, runTestProjectID))
+	fake.AddWorkflowJobsV3(fcWfID, failedJobListing(fcJob1ID, "run-tests", fcWfID, runTestProjectID))
 	addFailedStepJob(fake, fcJob1ID, "run-tests", fcWfID)
 	fake.AddJobTests(fcJob1ID, fakes.TestResult{Name: "TestBroken", Result: "failure"})
 	fake.SetJobTestsResponse(fcJob1ID, http.StatusInternalServerError)
@@ -403,7 +421,7 @@ func TestRunGet_FailedContext_NextSteps_Caps(t *testing.T) {
 		wfName := fmt.Sprintf("wf-%d", i)
 		jobName := fmt.Sprintf("job-%d", i)
 		workflows = append(workflows, fakeWorkflowV3(wfID, wfName, fcRunID, runTestProjectID, "ended", "failed"))
-		fake.AddWorkflowJobsV3(wfID, fakeJobV3(jobID, jobName, wfID, runTestProjectID))
+		fake.AddWorkflowJobsV3(wfID, failedJobListing(jobID, jobName, wfID, runTestProjectID))
 		addFailedStepJob(fake, jobID, jobName, wfID)
 		fake.AddJobTests(jobID, fakes.TestResult{Name: "TestBroken", Result: "failure"})
 	}
@@ -434,8 +452,8 @@ func TestRunGet_FailedContext_BlockedJobs(t *testing.T) {
 	fake.AddRunV3(fcRunID, runTestProjectID, fakeRunV3(fcRunID, runTestProjectID, "ended", "failed", "main", "abc1234def5678"))
 	fake.AddRunWorkflowsV3(fcRunID, fakeWorkflowV3(fcWfID, "build", fcRunID, runTestProjectID, "ended", "failed"))
 	fake.AddWorkflowJobsV3(fcWfID,
-		fakeJobV3(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
-		fakeJobV3(fcJob4ID, "deploy", fcWfID, runTestProjectID), // never ran: 404
+		failedJobListing(fcJob1ID, "run-tests", fcWfID, runTestProjectID),
+		notRunJobListing(fcJob4ID, "deploy", fcWfID, runTestProjectID), // never ran: 404
 	)
 
 	now := time.Date(2020, 1, 1, 12, 0, 0, 0, time.UTC).Format(v3TimeFormat)

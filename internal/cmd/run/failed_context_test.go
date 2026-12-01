@@ -23,6 +23,8 @@
 package run
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -180,6 +182,80 @@ func TestMarkFailedTests(t *testing.T) {
 		assert.Check(t, elapsed < 10*testReadBudget, "took %s with a %s budget", elapsed, testReadBudget)
 		assert.Check(t, !jobs[0].hasFailedTest, "hanging job")
 		assert.Check(t, jobs[1].hasFailedTest, "job read before the budget ran out")
+	})
+}
+
+// TestFailureReportReads verifies the report reads a parallel job's failed
+// steps concurrently, keeps them in execution order, and never reads the
+// detail of a job the job list says succeeded.
+func TestFailureReportReads(t *testing.T) {
+	runID := uuid.MustParse("e0000000-0000-4000-8000-0000000000f1")
+	wfID := uuid.MustParse("b0000000-0000-4000-8000-0000000000f1")
+	failing := uuid.MustParse("d0000000-0000-4000-8000-0000000000f1")
+	passing := uuid.MustParse("d0000000-0000-4000-8000-0000000000f2")
+
+	const executions = 5
+	const stepDelay = 200 * time.Millisecond
+	var passingReads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/workflows":
+			_, _ = fmt.Fprintf(w, `{"data":[{"id":%q,"attributes":{"name":"build","phase":"ended","outcome":"failed"}}]}`, wfID)
+		case "/api/v3/jobs":
+			_, _ = fmt.Fprintf(w, `{"data":[`+
+				`{"id":%q,"attributes":{"name":"test","phase":"ended","outcome":"failed"}},`+
+				`{"id":%q,"attributes":{"name":"lint","phase":"ended","outcome":"succeeded"}}]}`, failing, passing)
+		case "/api/v3/jobs/" + failing.String():
+			execs := make([]string, executions)
+			for i := range execs {
+				execs[i] = `{"steps":[{"name":"run tests","num":10,"phase":"ended","outcome":"failed","exit_code":1}]}`
+			}
+			_, _ = fmt.Fprintf(w, `{"data":{"id":%q,"attributes":{"name":"test","phase":"ended","outcome":"failed","parallel_executions":[%s]}}}`,
+				failing, strings.Join(execs, ","))
+		case "/api/v3/jobs/" + passing.String():
+			passingReads.Add(1)
+			_, _ = fmt.Fprintf(w, `{"data":{"id":%q,"attributes":{"name":"lint","phase":"ended","outcome":"succeeded"}}}`, passing)
+		case "/api/v3/jobs/" + failing.String() + "/stdout/condensed":
+			time.Sleep(stepDelay)
+			_, _ = fmt.Fprintf(w, "execution %s failed\n", r.URL.Query().Get("filter[execution]"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	client := apiclient.New(apiclient.Config{BaseURL: srv.URL, Token: "testtoken"})
+
+	var out bytes.Buffer
+	streams := iostream.Get(iostream.Testing(t.Context()))
+	streams.Out = &out
+	ctx := iostream.WithStreams(t.Context(), streams)
+
+	start := time.Now()
+	err := FailureReport(ctx, client, &apiclient.RunV3{ID: runID})
+	elapsed := time.Since(start)
+	assert.NilError(t, err)
+
+	t.Run("reads the failed steps concurrently", func(t *testing.T) {
+		// One at a time takes at least executions*stepDelay, so anything under it
+		// shows the reads overlapped, with room for a slow CI machine.
+		assert.Check(t, elapsed < executions*stepDelay, "%d step reads took %s; one at a time takes at least %s",
+			executions, elapsed, executions*stepDelay)
+	})
+
+	t.Run("writes executions in order", func(t *testing.T) {
+		got := out.String()
+		last := -1
+		for i := range executions {
+			at := strings.Index(got, fmt.Sprintf("### job: test (execution %d, %d of %d failed)\n\n#### step 10: run tests [exit: 1]\n\nexecution %d failed\n",
+				i, executions, executions, i))
+			assert.Check(t, at > last, "execution %d is missing or out of order:\n%s", i, got)
+			last = at
+		}
+	})
+
+	t.Run("skips the detail of a job that succeeded", func(t *testing.T) {
+		assert.Check(t, is.Equal(passingReads.Load(), int32(0)))
+		assert.Check(t, !strings.Contains(out.String(), "lint"), out.String())
 	})
 }
 

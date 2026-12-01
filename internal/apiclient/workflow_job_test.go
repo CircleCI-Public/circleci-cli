@@ -78,3 +78,23 @@ func TestWorkflowJobV3_Failed(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkflowJobV3_Succeeded(t *testing.T) {
+	tests := []struct {
+		name string
+		job  WorkflowJobV3
+		want bool
+	}{
+		{name: "succeeded", job: WorkflowJobV3{Phase: PhaseEnded, Outcome: "succeeded"}, want: true},
+		{name: "failed", job: WorkflowJobV3{Phase: PhaseEnded, Outcome: "failed"}},
+		{name: "canceled", job: WorkflowJobV3{Phase: PhaseEnded, Outcome: "canceled"}},
+		{name: "ended with only current_outcome", job: WorkflowJobV3{Phase: PhaseEnded, CurrentOutcome: "succeeded"}, want: true},
+		{name: "still running with a succeeding current_outcome", job: WorkflowJobV3{Phase: PhaseStarted, CurrentOutcome: "succeeded"}},
+		{name: "no outcome", job: WorkflowJobV3{Phase: PhaseEnded}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Check(t, cmp.Equal(tt.job.Succeeded(), tt.want))
+		})
+	}
+}
