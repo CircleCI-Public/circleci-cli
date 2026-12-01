@@ -4612,6 +4612,38 @@ JSON fields: id, resource_class, active_agents, idle_agents, disconnected_agents
 - Extract the resource classes with no connected agents: 
   `circleci runner fleet list --json --jq '.[] | select(.agent_count == 0) | .resource_class'`
 
+#### `circleci runner init [<namespace>/<name>] [flags]`
+
+Set up a self-hosted runner, step by step
+
+Accept the runner terms if needed, create a resource class and token, then print
+install steps for your platform. Nothing is installed for you.
+JSON fields: org_id, terms_already_accepted, resource_class_id, resource_class,
+token_id, token, platform, steps, job_config, docs_url
+
+| Flag                   | Description                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `--description string` | description of the resource class                                                              |
+| `-f, --force`          | accept the runner terms without a confirmation prompt                                          |
+| `--jq string`          | Process values from the response using jq syntax (see `circleci help formatting`)              |
+| `--json`               | Output as JSON                                                                                 |
+| `--org string`         | Organization slug (e.g. gh/myorg) or UUID; defaults to git remote                              |
+| `--platform string`    | where the agent will run: debian\|rpm\|macos\|windows\|docker\|kubernetes (prompts when unset) |
+
+
+**Arguments:**
+
+`<namespace>/<name>` is the resource class to create, in an existing namespace; prompted for if omitted.
+
+**Examples:**
+
+- Walk through setup, answering prompts: 
+  `circleci runner init`
+- Set up a Linux runner for an org: 
+  `circleci runner init my-org/linux-runner --platform debian --org gh/my-org`
+- Capture the token and steps for automation: 
+  `circleci runner init my-org/ci --platform docker --force --json`
+
 #### `circleci runner instance <command>`
 
 Manage runner instances
@@ -5774,12 +5806,12 @@ to, metrics, keys), prefilter (experimental).
 summary.result is candidate_produced, no_candidate, all_candidates_rejected
 or missing_required_input; the exit code is 0 for all four.
 
-| Flag                           | Description                                                        |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `--json`                       | output as JSON (fields listed above)                               |
-| `--only stringSlice`           | comma-separated `MODULES` to run: resourceclass (default all)      |
-| `--pipeline-parameters string` | YAML `FILE` of pipeline parameters to compile with                 |
-| `-v, --verbose`                | also list report-only and suppressed findings, with their evidence |
+| Flag                           | Description                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `--json`                       | output as JSON (fields listed above)                                          |
+| `--only stringSlice`           | comma-separated `MODULES` to run: resourceclass, smartertesting (default all) |
+| `--pipeline-parameters string` | YAML `FILE` of pipeline parameters to compile with                            |
+| `-v, --verbose`                | also list report-only and suppressed findings, with their evidence            |
 
 
 #### `circleci configoptimizer apply [<config>]`
@@ -5802,7 +5834,7 @@ and summary.rejected; dispositions include applied and rejected
 | `--in-place`                   | replace <config>; needs a clean git worktree                                               |
 | `--include-cpu-demand`         | also apply downsizes whose CPU demand exceeds the smaller class (may be over 1.20x slower) |
 | `--json`                       | print the report as JSON on stdout (fields listed above)                                   |
-| `--only stringSlice`           | comma-separated `MODULES` to run: resourceclass (default all)                              |
+| `--only stringSlice`           | comma-separated `MODULES` to run: resourceclass, smartertesting (default all)              |
 | `-o, --output string`          | write the optimized config to `FILE`                                                       |
 | `--pipeline-parameters string` | YAML `FILE` of pipeline parameters to compile with                                         |
 | `-v, --verbose`                | also list report-only and suppressed findings, with their evidence                         |
@@ -5832,7 +5864,7 @@ comparison. A change has cpu_demand, cpu_demand_reason, expected_slowdown (wall 
 | `--cleanup`                    | only delete a trial branch a previous run left behind                                                   |
 | `--include-cpu-demand`         | also trial downsizes whose CPU demand exceeds the smaller class (may be over 1.20x slower; not checked) |
 | `--json`                       | print the report as JSON on stdout (fields listed above)                                                |
-| `--only stringSlice`           | comma-separated `MODULES` to run: resourceclass (default all)                                           |
+| `--only stringSlice`           | comma-separated `MODULES` to run: resourceclass, smartertesting (default all)                           |
 | `-o, --output string`          | with --run, write the candidate config to `FILE` if proven cheaper                                      |
 | `--pipeline-parameters string` | YAML `FILE` of pipeline parameters to compile with                                                      |
 | `--run`                        | push the trial branch and run the paired pipelines                                                      |
