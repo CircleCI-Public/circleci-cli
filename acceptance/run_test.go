@@ -24,6 +24,8 @@ package acceptance_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -79,6 +81,12 @@ func fakeRunV3(id, projectID, phase, outcome, branch, revision string) fakes.Run
 		Branch:         branch,
 		Revision:       revision,
 	}
+}
+
+// sha256Hex is the hash the CLI records for an identifier in telemetry.
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 // fakeRunV3Tag returns a V3 run payload for a tag-triggered run: no branch,
@@ -162,6 +170,7 @@ func TestRunGet_ByID(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -172,6 +181,54 @@ func TestRunGet_ByID(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 0)
 	assert.Check(t, golden.String(normalizeAppHost(result.Stdout, fake.URL()), t.Name()+".txt"))
+
+	t.Run("records run telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(runID)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(runTestProjectID)))
+		assert.Check(t, cmp.Equal(props["branch_hash"], sha256Hex(runTestProjectID+":main")))
+		assert.Check(t, cmp.Equal(props["commit_sha_hash"], sha256Hex("abc1234def5678")))
+		assert.Check(t, cmp.Equal(props["run_status"], "succeeded"))
+	})
+}
+
+func TestRunGet_Telemetry_TagRunInProgress(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	runID := getRunID
+	wfID := testWfID
+	fake.AddRunV3(runID, runTestProjectID, fakeRunV3Tag(runID, runTestProjectID, "started", "", "v1.2.3", ""))
+	fake.AddRunWorkflowsV3(runID, fakeWorkflowV3(wfID, "build", runID, runTestProjectID, "started", ""))
+	fake.AddWorkflowJobsV3(wfID,
+		fakeJobV3("d0000000-0000-4000-8000-000000000001", "run-tests", wfID, runTestProjectID),
+	)
+
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"run", "get", runID, "--json"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Assert(t, cmp.Equal(result.ExitCode, 0))
+	props := awaitCommandProps(t, segment)
+	t.Run("records the identifiers", func(t *testing.T) {
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(runID)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(runTestProjectID)))
+	})
+	t.Run("records in_progress", func(t *testing.T) {
+		assert.Check(t, cmp.Equal(props["run_status"], "in_progress"))
+	})
+	t.Run("records no branch or commit", func(t *testing.T) {
+		for _, key := range []string{"branch_hash", "commit_sha_hash"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+	})
 }
 
 func TestRunGet_ByID_WorkflowsNotFound(t *testing.T) {
@@ -388,6 +445,7 @@ func TestRunGet_WithErrors(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -398,6 +456,11 @@ func TestRunGet_WithErrors(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 0)
 	assert.Check(t, golden.String(normalizeAppHost(result.Stdout, fake.URL()), t.Name()+".txt"))
+
+	t.Run("records run telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_status"], "failed"))
+	})
 }
 
 func TestRunGet_WithErrors_JSON(t *testing.T) {
@@ -497,6 +560,7 @@ func TestRunGet_NotFound(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -507,6 +571,15 @@ func TestRunGet_NotFound(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 5) // ExitNotFound
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+
+	t.Run("records no run props", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		for _, key := range []string{"run_id_hash", "project_id_hash", "branch_hash", "commit_sha_hash", "run_status"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+		assert.Check(t, cmp.Equal(props["exit_code"], float64(5)))
+	})
 }
 
 func TestRunGet_NoToken(t *testing.T) {
@@ -540,6 +613,7 @@ func TestRunGet_ProjectDefaultsBranchToMain(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -552,6 +626,13 @@ func TestRunGet_ProjectDefaultsBranchToMain(t *testing.T) {
 	var out map[string]any
 	assert.NilError(t, json.Unmarshal([]byte(result.Stdout), &out))
 	assert.Check(t, cmp.Equal(out["id"], mainRunID)) // the main-branch run, not feature
+
+	t.Run("records run telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(mainRunID)))
+		assert.Check(t, cmp.Equal(props["branch_hash"], sha256Hex(runTestProjectID+":main")))
+		assert.Check(t, cmp.Equal(props["run_status"], "succeeded"))
+	})
 }
 
 // TestRunGet_NoInteractive_SkipsPicker confirms --no-interactive bypasses the
@@ -1138,6 +1219,7 @@ func TestRunGet_Interactive_ParallelJobReport(t *testing.T) {
 // the program exiting on its own.
 func TestRunGet_Interactive_AllWorkflows(t *testing.T) {
 	env := setupRunGetInteractiveFake(t)
+	segment := fakeSegmentEnv(t, env)
 	console := startRunGetInteractive(t, env)
 
 	_, err := console.ExpectString("Select a run")
@@ -1157,6 +1239,12 @@ func TestRunGet_Interactive_AllWorkflows(t *testing.T) {
 	// The summary is paged in-flow, so the program is still running; ctrl+c quits.
 	_, err = console.Send(keyCtrlC)
 	assert.NilError(t, err)
+
+	t.Run("records the paged run's telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(irunRun1ID)))
+		assert.Check(t, cmp.Equal(props["run_status"], "succeeded"))
+	})
 }
 
 // TestRunGet_Interactive_Back exercises esc as back-navigation: from the
@@ -1326,6 +1414,7 @@ func TestRunGet_Interactive_ProjectNoBranch(t *testing.T) {
 // pipeline.status).
 func TestRunGet_Interactive_FilterStatus(t *testing.T) {
 	env := setupRunGetInteractiveFake(t)
+	segment := fakeSegmentEnv(t, env)
 	console := startRunGetInteractive(t, env)
 
 	_, err := console.ExpectString("[main] abc1234")
@@ -1342,6 +1431,15 @@ func TestRunGet_Interactive_FilterStatus(t *testing.T) {
 	// esc on the first picker quits, so the program exits cleanly.
 	_, err = console.Send(keyEsc)
 	assert.NilError(t, err)
+
+	t.Run("records no run props", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		for _, key := range []string{"run_id_hash", "run_status"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+		assert.Check(t, cmp.Equal(props["exit_code"], float64(0)))
+	})
 }
 
 // TestRunGet_Interactive_FilterStatusMyRuns filters the cross-project "my runs"

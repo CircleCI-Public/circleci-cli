@@ -24,6 +24,8 @@ package cmdutil_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"sync"
@@ -417,6 +419,9 @@ func TestRecordTelemetry(t *testing.T) {
 
 	t.Run("typed setters record native types", func(t *testing.T) {
 		recorder, client := newTelemetry(t)
+		id := uuid.MustParse("5c1a0000-0000-4000-8000-000000000001")
+		sum := sha256.Sum256([]byte(id.String()))
+		wantProjectHash := hex.EncodeToString(sum[:])
 		cmd := &cobra.Command{
 			Use: "banana",
 			RunE: func(cmd *cobra.Command, args []string) error {
@@ -425,6 +430,10 @@ func TestRecordTelemetry(t *testing.T) {
 				cmdutil.SetBool(ctx, "example_flag", true)
 				cmdutil.SetEnum(ctx, "ext_configoptimizer_validation_outcome", "savings_confirmed", "savings_confirmed", "error")
 				cmdutil.SetEnum(ctx, "ext_configoptimizer_validation_outcome", "made_up", "savings_confirmed", "error")
+				cmdutil.SetHashedProp(ctx, "run_id_hash", "abc")
+				cmdutil.SetHashedProp(ctx, "commit_sha_hash", "")
+				cmdutil.SetHashedID(ctx, "workflow_id_hash", uuid.Nil)
+				cmdutil.SetHashedID(ctx, "project_id_hash", id)
 				return nil
 			},
 		}
@@ -443,6 +452,8 @@ func TestRecordTelemetry(t *testing.T) {
 				"ext_configoptimizer_suggestions":        3,
 				"example_flag":                           true,
 				"ext_configoptimizer_validation_outcome": "savings_confirmed",
+				"run_id_hash":                            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", // sha256("abc")
+				"project_id_hash":                        wantProjectHash,
 			},
 		}))
 	})

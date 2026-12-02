@@ -24,11 +24,14 @@ package cmdutil
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
@@ -149,6 +152,26 @@ func SetEnum(ctx context.Context, key, value string, allowed ...string) {
 	if p := getTelemetryProps(ctx); p != nil {
 		p.set(key, value)
 	}
+}
+
+// SetHashedProp records the lowercase hex SHA-256 of value under key. It is for
+// identifiers that analysis needs to join on but that must never be sent raw.
+// An empty value records nothing.
+func SetHashedProp(ctx context.Context, key, value string) {
+	if value == "" {
+		return
+	}
+	sum := sha256.Sum256([]byte(value))
+	SetTelemetryProp(ctx, key, hex.EncodeToString(sum[:]))
+}
+
+// SetHashedID records the hash of id under key, as SetHashedProp does. A
+// uuid.Nil, which an absent reference decodes to, records nothing.
+func SetHashedID(ctx context.Context, key string, id uuid.UUID) {
+	if id == uuid.Nil {
+		return
+	}
+	SetHashedProp(ctx, key, id.String())
 }
 
 func DisableEverything(cmd *cobra.Command) {
