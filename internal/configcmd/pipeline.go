@@ -26,6 +26,7 @@ package configcmd
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -40,18 +41,18 @@ import (
 )
 
 // ParsePipelineParams parses pipeline parameters from either a YAML/JSON string
-// or a file path. A file is tried first; only when the path does not exist is the
-// value parsed as inline YAML. An empty input yields a nil map and no error.
+// or a file path. A readable file wins. Otherwise the value is parsed as inline
+// YAML, and a non-empty map is used whatever the read error was: inline YAML is
+// often not a valid path at all (on Windows, a value with more than one colon
+// fails with ERROR_INVALID_NAME rather than not-found). A read error other than
+// not-found is reported only when the value is not an inline map either. An
+// empty input yields a nil map and no error.
 func ParsePipelineParams(input string) (map[string]any, error) {
 	if input == "" {
 		return nil, nil
 	}
 
-	// Try as file first; only fall through to inline parsing when the path does not exist.
 	b, fileErr := os.ReadFile(input) //#nosec:G304 // input is a user-supplied flag value
-	if fileErr != nil && !os.IsNotExist(fileErr) {
-		return nil, fmt.Errorf("reading parameter file: %w", fileErr)
-	}
 	if fileErr == nil {
 		var params map[string]any
 		if err := yaml.Unmarshal(b, &params); err != nil {
@@ -60,10 +61,16 @@ func ParsePipelineParams(input string) (map[string]any, error) {
 		return params, nil
 	}
 
-	// Fall back to inline YAML/JSON.
 	var params map[string]any
-	if err := yaml.Unmarshal([]byte(input), &params); err != nil {
-		return nil, fmt.Errorf("parsing inline parameters: %w", err)
+	inlineErr := yaml.Unmarshal([]byte(input), &params)
+	if inlineErr == nil && params != nil {
+		return params, nil
+	}
+	if !errors.Is(fileErr, fs.ErrNotExist) {
+		return nil, fmt.Errorf("reading parameter file: %w", fileErr)
+	}
+	if inlineErr != nil {
+		return nil, fmt.Errorf("parsing inline parameters: %w", inlineErr)
 	}
 	if params == nil && strings.TrimSpace(input) != "" {
 		return nil, fmt.Errorf("parameters must be a YAML map")
