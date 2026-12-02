@@ -24,6 +24,7 @@ package extension
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -59,6 +60,15 @@ func (r *Reference) SubcommandPath(args []string) string {
 		subs = sub.Subcommands
 	}
 	return strings.Join(path, " ")
+}
+
+// IsHelp reports whether args ask an extension for help: "help" as the first
+// argument, or --help or -h anywhere.
+func IsHelp(args []string) bool {
+	if len(args) > 0 && args[0] == "help" {
+		return true
+	}
+	return slices.ContainsFunc(args, func(a string) bool { return a == "--help" || a == "-h" })
 }
 
 func findSubcommand(subs []ReferenceSub, name string) (ReferenceSub, bool) {

@@ -325,6 +325,17 @@ func TestCheck(t *testing.T) {
 			},
 		},
 		{
+			name:      "no_suggestion_reason usage_unavailable",
+			extension: "configoptimizer",
+			version:   1,
+			attrs:     attrs("no_suggestion_reason", `"usage_unavailable"`, "suggestions", "0"),
+			want:      extschema.Accepted,
+			wantProps: map[string]any{
+				prefix + "no_suggestion_reason": "usage_unavailable",
+				prefix + "suggestions":          0,
+			},
+		},
+		{
 			name:      "no_suggestion_reason unknown value",
 			extension: "configoptimizer",
 			version:   1,

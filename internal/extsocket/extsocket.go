@@ -22,7 +22,7 @@
 
 // Package extsocket is the private Unix socket the CLI listens on before an
 // extension starts. The extension reports telemetry to it, and the CLI reads
-// one bounded JSON payload from it after the extension exits.
+// one bounded JSON payload from it while the extension runs.
 //
 // On Unix the socket sits in a directory only the current user can open. On
 // Windows the directory is in the per-user temporary directory. The package
@@ -65,9 +65,10 @@ var (
 	// collectDeadline bounds the whole of Collect. A variable so tests can
 	// shorten it.
 	collectDeadline = time.Second
-	// acceptWait is how long Collect waits for a queued connection. A client
-	// that connected before the extension exited is queued already, so a longer
-	// wait only delays a run where the extension never connected.
+	// acceptWait is how long Collect waits for a client that has not connected
+	// by the time it is called. A client that connected while the extension ran
+	// is accepted already, so a longer wait only delays a run where the
+	// extension never connected.
 	acceptWait = 50 * time.Millisecond
 )
 
@@ -81,15 +82,32 @@ type Payload struct {
 	Attributes map[string]json.RawMessage
 }
 
-// Listener is a listening socket in a private directory.
+// readResult is the one outcome of the read: the payload, or an error.
+type readResult struct {
+	payload Payload
+	err     error
+}
+
+// Listener is a listening socket in a private directory. One goroutine
+// accepts the first connection and reads one payload from it.
 type Listener struct {
 	dir  string
 	ln   *net.UnixListener
 	once sync.Once
+
+	collectMu sync.Mutex // serializes Collect
+	collected bool       // Collect took the result
+
+	mu      sync.Mutex
+	conn    net.Conn        // the accepted connection, nil until then
+	stopped bool            // the read must end: Close or a forced stop
+	res     chan readResult // exactly one result, buffered
+	ended   chan struct{}   // closed when the goroutine returns
 }
 
 // Listen removes stale directories left by crashed runs, creates a private
-// directory and listens on a socket in it. Close the Listener to remove the
+// directory, listens on a socket in it and starts reading the first
+// connection. Close the Listener to stop the goroutine and remove the
 // directory.
 func Listen() (*Listener, error) {
 	cleanStale(os.TempDir(), time.Now(), os.Getuid(), processAlive)
@@ -108,7 +126,14 @@ func Listen() (*Listener, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("listening on telemetry socket: %w", withoutPath(err))
 	}
-	return &Listener{dir: dir, ln: ln}, nil
+	l := &Listener{
+		dir:   dir,
+		ln:    ln,
+		res:   make(chan readResult, 1),
+		ended: make(chan struct{}),
+	}
+	go l.run()
+	return l, nil
 }
 
 // withoutPath unwraps the errors the os and net packages return, which carry
@@ -134,10 +159,24 @@ func (l *Listener) Path() string {
 	return filepath.Join(l.dir, sockName)
 }
 
-// Close closes the listener and removes the directory. It is safe to call twice.
+// stop ends the read wherever the goroutine is blocked: it closes the
+// connection if there is one, and makes a later accept fail.
+func (l *Listener) stop() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stopped = true
+	if l.conn != nil {
+		_ = l.conn.Close()
+	}
+}
+
+// Close stops the goroutine, closes the listener and removes the directory.
+// It returns after the goroutine has returned, and is safe to call twice.
 func (l *Listener) Close() error {
 	l.once.Do(func() {
-		_ = l.ln.Close() // already closed after Collect
+		l.stop()
+		_ = l.ln.Close() // ends a blocked accept
+		<-l.ended
 		_ = os.RemoveAll(l.dir)
 	})
 	return nil

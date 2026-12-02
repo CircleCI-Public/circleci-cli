@@ -23,6 +23,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"net"
 	"os"
@@ -76,6 +77,7 @@ const holdSeconds = 10
 //	           connection open for holdSeconds while this process exits at once
 //	send-kill  as send, then kill itself
 //	none       do not connect
+//	flood      write 1 MiB with no write deadline, close, exit 0
 func telemetry(mode, payload string) int {
 	switch mode {
 	case "none":
@@ -97,9 +99,13 @@ func telemetry(mode, payload string) int {
 		return 1
 	}
 
-	// The CLI reads only after this process exits, so a payload larger than the
-	// socket buffer would block the write for ever. Give up after a second.
-	_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+	// The CLI reads while this process runs, so a write larger than the socket
+	// buffer completes or fails. The other modes still give up after a second,
+	// so a broken reader fails them and does not hang them. The flood mode has
+	// no deadline: it is the one that shows a reader that does not read.
+	if mode != "flood" {
+		_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+	}
 
 	switch mode {
 	case "send", "send-fail", "send-kill":
@@ -107,6 +113,11 @@ func telemetry(mode, payload string) int {
 		_ = conn.Close()
 	case "cut":
 		_, _ = conn.Write([]byte(payload[:len(payload)/2]))
+		_ = conn.Close()
+	case "flood":
+		// No write deadline: this blocks for ever at the socket buffer unless
+		// the CLI reads while this process runs.
+		_, _ = conn.Write(bytes.Repeat([]byte("x"), 1<<20))
 		_ = conn.Close()
 	case "hold":
 		if err := holdInBackground(conn); err != nil {

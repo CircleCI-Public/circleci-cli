@@ -168,6 +168,52 @@ func TestExtensionTelemetry(t *testing.T) {
 		assert.Check(t, cmp.Equal(props["exit_code"], float64(0)))
 	})
 
+	t.Run("marks help invocations", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			args []string
+			help bool
+		}{
+			{
+				name: "--help after a subcommand",
+				args: []string{"setup", "--help"},
+				help: true,
+			},
+			{
+				name: "-h after a subcommand",
+				args: []string{"setup", "-h"},
+				help: true,
+			},
+			{
+				name: "help first",
+				args: []string{"help", "setup"},
+				help: true,
+			},
+			{
+				name: "help is not the first argument",
+				args: []string{"setup", "help"},
+			},
+			{
+				name: "no arguments",
+			},
+			{
+				name: "a normal run",
+				args: []string{"setup", "guide", "--json"},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				result, props := run(t, tc.args...)
+				assert.Check(t, cmp.Equal(result.ExitCode, 0))
+				got, ok := props["extension_help"]
+				if tc.help {
+					assert.Check(t, cmp.Equal(got, true))
+				} else {
+					assert.Check(t, !ok, "a run that is not help must not set extension_help: %v", props)
+				}
+			})
+		}
+	})
+
 	t.Run("records no subcommand when the first arg is a value", func(t *testing.T) {
 		_, props := run(t, "ci tests", "--doctor")
 		_, ok := props["extension_subcommand"]
@@ -344,11 +390,30 @@ func TestExtensionTelemetry(t *testing.T) {
 			status: "accepted",
 		},
 		{
+			name: "usage unavailable reason",
+			args: []string{
+				"telemetry", "send",
+				`{"version":1,"attributes":{"suggestions":0,"jobs_analyzed":0,"jobs_with_suggestions":0,"no_suggestion_reason":"usage_unavailable"}}`,
+			},
+			status: "accepted",
+			want: map[string]any{
+				"ext_configoptimizer_suggestions":           float64(0),
+				"ext_configoptimizer_jobs_analyzed":         float64(0),
+				"ext_configoptimizer_jobs_with_suggestions": float64(0),
+				"ext_configoptimizer_no_suggestion_reason":  "usage_unavailable",
+			},
+		},
+		{
 			name: "oversize payload",
 			args: []string{
 				"telemetry", "send",
 				`{"version":1,"attributes":{"suggestions":3,"no_suggestion_reason":"` + strings.Repeat("a", 9000) + `"}}`,
 			},
+			status: "read_failed",
+		},
+		{
+			name:   "write larger than the socket buffer, no deadline",
+			args:   []string{"telemetry", "flood"},
 			status: "read_failed",
 		},
 		{

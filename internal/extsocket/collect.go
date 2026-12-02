@@ -31,44 +31,78 @@ import (
 	"time"
 )
 
-// Collect accepts the first connection and reads one payload from it. One
-// deadline covers the accept and the read together, and ctx can only shorten
-// it. Call it after the extension exits: the kernel has queued the connection
-// by then, so the accept waits at most acceptWait.
+// run accepts the first connection, closes the listener so no second client
+// can connect, and reads one payload. It sends exactly one result.
+func (l *Listener) run() {
+	defer close(l.ended)
+
+	conn, err := l.ln.Accept()
+	_ = l.ln.Close()
+	if err != nil {
+		l.res <- readResult{err: ErrNoConnection}
+		return
+	}
+	defer func() { _ = conn.Close() }()
+
+	l.mu.Lock()
+	if l.stopped {
+		l.mu.Unlock()
+		l.res <- readResult{err: ErrUnreadable}
+		return
+	}
+	l.conn = conn
+	l.mu.Unlock()
+
+	// Reading one byte past maxPayload is enough to know the payload is too
+	// long. The deferred Close then gives a blocked writer an error.
+	data, err := io.ReadAll(io.LimitReader(conn, maxPayload+1))
+	switch {
+	case err != nil, len(data) > maxPayload:
+		l.res <- readResult{err: ErrUnreadable}
+	case len(data) == 0:
+		l.res <- readResult{err: ErrNoPayload}
+	default:
+		p, err := decode(data)
+		l.res <- readResult{payload: p, err: err}
+	}
+}
+
+// Collect returns what the extension sent. It waits at most acceptWait for a
+// client that has not connected, and at most collectDeadline for a read; ctx
+// can only shorten that. A read still going at the deadline is ended.
 //
 // Errors are ErrNoConnection, ErrNoPayload or ErrUnreadable, and never carry
-// any of the payload.
+// any of the payload. A second call returns ErrNoConnection.
 func (l *Listener) Collect(ctx context.Context) (Payload, error) {
+	l.collectMu.Lock()
+	defer l.collectMu.Unlock()
+	if l.collected {
+		return Payload{}, ErrNoConnection
+	}
+	l.collected = true
+
 	ctx, cancel := context.WithTimeout(ctx, collectDeadline)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 
-	// A cancelled context must end a blocked Accept or Read at once.
+	// A client that has not connected by now gets acceptWait. This has no
+	// effect once the goroutine has accepted.
 	acceptBy := time.Now().Add(acceptWait)
 	if acceptBy.After(deadline) {
 		acceptBy = deadline
 	}
 	_ = l.ln.SetDeadline(acceptBy)
-	stop := context.AfterFunc(ctx, func() { _ = l.ln.SetDeadline(time.Now()) })
-	conn, err := l.ln.Accept()
-	stop()
-	_ = l.ln.Close()
-	if err != nil {
-		return Payload{}, ErrNoConnection
-	}
-	defer func() { _ = conn.Close() }()
 
-	_ = conn.SetReadDeadline(deadline)
-	stopConn := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })
-	defer stopConn()
-	data, err := io.ReadAll(io.LimitReader(conn, maxPayload+1))
-	switch {
-	case err != nil, len(data) > maxPayload:
-		return Payload{}, ErrUnreadable
-	case len(data) == 0:
-		return Payload{}, ErrNoPayload
+	select {
+	case r := <-l.res:
+		return r.payload, r.err
+	case <-ctx.Done():
 	}
-	return decode(data)
+	// The deadline passed or ctx ended: end a blocked accept or read.
+	l.stop()
+	_ = l.ln.SetDeadline(time.Now())
+	r := <-l.res
+	return r.payload, r.err
 }
 
 // unreadableError is ErrUnreadable with a fixed reason. The reason is never
