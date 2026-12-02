@@ -1,12 +1,16 @@
 Usage:  circleci project trigger create [flags]
 
 Flags:
-      --checkout-ref string             Git ref for checking out code (only needed when checkout repo differs from event source repo)
-      --config-ref string               Git ref for fetching config (only needed when config repo differs from event source repo)
+      --attribution-actor string        Who scheduled pipelines run as: current or system (schedule only; default current)
+      --checkout-ref string             Git ref for checking out code, e.g. the branch a schedule runs on (required for schedule; otherwise only needed when checkout repo differs from event source repo)
+      --config-ref string               Git ref for fetching config (required for schedule; otherwise only needed when config repo differs from event source repo)
+      --cron string                     Schedule as a 5-field cron expression, e.g. "0 8 * * 1" (required for schedule)
+      --event-name string               Schedule name (required for schedule)
       --event-preset string             Event preset for filtering trigger events (one of: all-pushes, only-tags, default-branch-pushes, only-build-prs, only-open-prs, only-labeled-prs, only-merged-prs, only-ready-for-review-prs, only-branch-delete, only-build-pushes-to-non-draft-prs, only-merged-or-closed-prs, pr-comment-equals-run-ci, non-draft-pr-opened, pushes-to-merge-queues)
   -h, --help                            help for create
       --jq string                       Process values from the response using jq syntax
       --json                            Output as JSON
+      --param stringArray               Pipeline parameter as key=value (schedule only; repeatable)
       --pipeline-definition-id string   Pipeline definition ID (required)
       --project string                  Project slug (e.g. gh/org/repo); defaults to git remote
       --project-id string               Project UUID (overrides --project)

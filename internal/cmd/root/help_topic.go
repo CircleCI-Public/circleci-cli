@@ -364,6 +364,13 @@ var helpTopics = []helpTopic{
 			The GitHub providers and %[1]sorigin%[1]s need %[1]s--repo-id%[1]s, the repository's external ID
 			as the provider knows it. %[1]swebhook%[1]s and %[1]sschedule%[1]s do not.
 
+			%[1]sschedule%[1]s needs %[1]s--event-name%[1]s (its label), %[1]s--cron%[1]s (five fields, for example
+			%[1]s"0 8 * * 1"%[1]s for Mondays at 08:00, with days and months as numbers) and both %[1]s--config-ref%[1]s and %[1]s--checkout-ref%[1]s (a branch
+			or tag). %[1]s--param key=value%[1]s sets the pipeline parameters each run gets, and
+			%[1]s--attribution-actor system%[1]s runs them as the CircleCI system user instead of you. The API
+			takes no time zone. %[1]sproject trigger update%[1]s changes %[1]s--cron%[1]s, %[1]s--event-name%[1]s,
+			%[1]s--attribution-actor%[1]s and %[1]s--param%[1]s later.
+
 			%[1]sorigin%[1]s additionally needs %[1]s--repo-full-name%[1]s, the repository's %[1]sowner/repo%[1]s name.
 			Origin addresses repositories by owner and name and offers no lookup by id, so the name
 			is what resolves the repository; a name and an ID that disagree are rejected. The GitHub

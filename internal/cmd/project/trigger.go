@@ -315,6 +315,10 @@ func newTriggerCreateCmd() *cobra.Command {
 		rulesValue           string
 		configRef            string
 		checkoutRef          string
+		eventName            string
+		cron                 string
+		attributionActor     string
+		params               []string
 		jsonOut              bool
 	)
 
@@ -329,6 +333,13 @@ func newTriggerCreateCmd() *cobra.Command {
 			JSON fields: id, created_at, event_name, event_preset, config_ref, checkout_ref, disabled, rules[].event_type/event_ref/rule
 		`, "`"),
 		Example: heredoc.Doc(`
+			# Run main every Monday at 08:00
+			$ circleci project trigger create \
+			    --provider schedule \
+			    --pipeline-definition-id a1b2c3d4-... \
+			    --event-name weekly --cron "0 8 * * 1" \
+			    --config-ref main --checkout-ref main --param deploy=true
+
 			# Create a GitHub App trigger (provider defaults to github_app)
 			$ circleci project trigger create \
 			    --pipeline-definition-id a1b2c3d4-... \
@@ -358,11 +369,15 @@ func newTriggerCreateCmd() *cobra.Command {
 					return err
 				}
 			}
+			schedule, parameters, err := scheduleCreateInput(providerName, eventName, cron, attributionActor, params, configRef, checkoutRef, eventPreset, rules != nil)
+			if err != nil {
+				return err
+			}
 			client, err := cmdutil.LoadClient(ctx)
 			if err != nil {
 				return err
 			}
-			return runTriggerCreate(ctx, client, projectSlug, projectID, pipelineDefinitionID, providerName, repoID, repoFullName, eventPreset, rules, configRef, checkoutRef, jsonOut)
+			return runTriggerCreate(ctx, client, projectSlug, projectID, pipelineDefinitionID, providerName, repoID, repoFullName, eventPreset, rules, configRef, checkoutRef, schedule, parameters, jsonOut)
 		},
 	}
 
@@ -378,13 +393,119 @@ func newTriggerCreateCmd() *cobra.Command {
 		provider.List(provider.TriggerSource, provider.Provider.FullNameIsEnough)))
 	cmd.Flags().StringVar(&eventPreset, "event-preset", "", fmt.Sprintf("Event preset for filtering trigger events (one of: %s)", strings.Join(validEventPresets, ", ")))
 	cmd.Flags().StringVar(&rulesValue, "rules", "", rulesFlagUsage)
-	cmd.Flags().StringVar(&configRef, "config-ref", "", "Git ref for fetching config (only needed when config repo differs from event source repo)")
-	cmd.Flags().StringVar(&checkoutRef, "checkout-ref", "", "Git ref for checking out code (only needed when checkout repo differs from event source repo)")
+	cmd.Flags().StringVar(&configRef, "config-ref", "", "Git ref for fetching config (required for schedule; otherwise only needed when config repo differs from event source repo)")
+	cmd.Flags().StringVar(&checkoutRef, "checkout-ref", "", "Git ref for checking out code, e.g. the branch a schedule runs on (required for schedule; otherwise only needed when checkout repo differs from event source repo)")
+	cmd.Flags().StringVar(&eventName, "event-name", "", "Schedule name (required for schedule)")
+	cmd.Flags().StringVar(&cron, "cron", "", `Schedule as a 5-field cron expression, e.g. "0 8 * * 1" (required for schedule)`)
+	cmd.Flags().StringVar(&attributionActor, "attribution-actor", "", "Who scheduled pipelines run as: current or system (schedule only; default current)")
+	cmd.Flags().StringArrayVar(&params, "param", nil, "Pipeline parameter as key=value (schedule only; repeatable)")
 	cmd.MarkFlagsMutuallyExclusive("event-preset", "rules")
 	cmdutil.AddJSONFlag(cmd, &jsonOut)
 	cmdutil.AddJQFlag(cmd)
 
 	return cmd
+}
+
+// scheduleCreateInput builds the schedule and parameters of a create, and rejects
+// flags that do not fit the provider before any request is made. It returns nils
+// for every provider but schedule.
+func scheduleCreateInput(providerName, eventName, cron, actor string, params []string, configRef, checkoutRef, eventPreset string, hasRules bool) (*apiclient.TriggerSchedule, map[string]any, error) {
+	if providerName != "schedule" {
+		for _, f := range []struct {
+			name string
+			set  bool
+		}{
+			{"--event-name", eventName != ""}, {"--cron", cron != ""},
+			{"--attribution-actor", actor != ""}, {"--param", len(params) > 0},
+		} {
+			if f.set {
+				return nil, nil, clierrors.New("args.invalid_flag", "Flag needs the schedule provider",
+					fmt.Sprintf("%s only applies to --provider schedule.", f.name)).
+					WithSuggestions("Add --provider schedule").
+					WithExitCode(clierrors.ExitBadArguments)
+			}
+		}
+		return nil, nil, nil
+	}
+
+	if hasRules {
+		p, _ := provider.Lookup(providerName, provider.TriggerSource)
+		return nil, nil, createRulesNeedRepoErr(p)
+	}
+	if eventPreset != "" {
+		return nil, nil, clierrors.New("args.invalid_flag", "Schedule triggers have no event filter",
+			"--event-preset does not apply to --provider schedule.").
+			WithExitCode(clierrors.ExitBadArguments)
+	}
+	for _, f := range []struct {
+		name  string
+		value string
+	}{
+		{"--event-name", eventName}, {"--cron", cron}, {"--config-ref", configRef}, {"--checkout-ref", checkoutRef},
+	} {
+		if f.value == "" {
+			return nil, nil, clierrors.New("args.missing_flag", "Missing required flag",
+				fmt.Sprintf("%s is required for --provider schedule.", f.name)).
+				WithSuggestions(`Example: --event-name weekly --cron "0 8 * * 1" --config-ref main --checkout-ref main`).
+				WithExitCode(clierrors.ExitBadArguments)
+		}
+	}
+	if err := validateCron(cron); err != nil {
+		return nil, nil, err
+	}
+	if actor == "" {
+		actor = "current"
+	}
+	if err := validateAttributionActor(actor); err != nil {
+		return nil, nil, err
+	}
+	parameters, err := parseTriggerParams(params)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &apiclient.TriggerSchedule{Name: eventName, CronExpression: cron, AttributionActor: actor}, parameters, nil
+}
+
+// validateCron checks the expression's shape the way the API does: exactly 5
+// fields, written with numbers, *, ',', '-' and '/' only. The API rejects names
+// such as MON or JAN. Whether the expression can be scheduled is for the
+// scheduler to say.
+func validateCron(cron string) error {
+	fields := strings.Fields(cron)
+	if len(fields) != 5 {
+		return clierrors.New("args.invalid_cron", "Invalid cron expression",
+			fmt.Sprintf("--cron %q must have exactly 5 fields (minute hour day-of-month month day-of-week).", cron)).
+			WithSuggestions(`Example: --cron "0 8 * * 1" runs every Monday at 08:00`).
+			WithExitCode(clierrors.ExitBadArguments)
+	}
+	for _, f := range fields {
+		if strings.ContainsFunc(f, func(r rune) bool { return !strings.ContainsRune("0123456789*,-/", r) }) {
+			return clierrors.New("args.invalid_cron", "Invalid cron expression",
+				fmt.Sprintf("--cron field %q may use only numbers, *, ',', '-' and '/'.", f)).
+				WithSuggestions("Write days and months as numbers: MON is 1, JAN is 1").
+				WithExitCode(clierrors.ExitBadArguments)
+		}
+	}
+	return nil
+}
+
+func validateAttributionActor(actor string) error {
+	if actor != "current" && actor != "system" {
+		return clierrors.New("args.invalid_attribution_actor", "Invalid attribution actor",
+			fmt.Sprintf("--attribution-actor %q must be current or system.", actor)).
+			WithExitCode(clierrors.ExitBadArguments)
+	}
+	return nil
+}
+
+func parseTriggerParams(params []string) (map[string]any, error) {
+	parameters, err := cmdutil.ParseParams(params)
+	if err != nil {
+		return nil, clierrors.New("args.invalid_param", "Invalid --param", err.Error()).
+			WithSuggestions("Pass --param key=value").
+			WithExitCode(clierrors.ExitBadArguments)
+	}
+	return parameters, nil
 }
 
 type triggerCreateOutput struct {
@@ -404,6 +525,8 @@ func runTriggerCreate(
 	projectSlug, projectID, pipelineDefinitionID, providerName, repoID, repoFullName, eventPreset string,
 	rules []apiclient.TriggerRule,
 	configRef, checkoutRef string,
+	schedule *apiclient.TriggerSchedule,
+	parameters map[string]any,
 	jsonOut bool,
 ) error {
 	p, err := validateProvider(providerName)
@@ -411,8 +534,7 @@ func runTriggerCreate(
 		return err
 	}
 	if rules != nil && !p.HasRepo() {
-		return rulesNeedRepoErr(p).
-			WithSuggestions("Use --rules with one of: " + provider.List(provider.TriggerSource, provider.Provider.HasRepo))
+		return createRulesNeedRepoErr(p)
 	}
 
 	resolvedProjectID, err := resolveProjectID(ctx, client, projectSlug, projectID)
@@ -513,6 +635,8 @@ func runTriggerCreate(
 		Rules:                rules,
 		ConfigRef:            configRef,
 		CheckoutRef:          checkoutRef,
+		Schedule:             schedule,
+		Parameters:           parameters,
 	})
 	if err != nil {
 		return cmdutil.APIErr(err, resolvedProjectID, "trigger.create_failed", "Failed to create trigger for project %q.",
@@ -552,6 +676,10 @@ func newTriggerUpdateCmd() *cobra.Command {
 		rulesValue  string
 		configRef   string
 		checkoutRef string
+		cron        string
+		eventName   string
+		actor       string
+		params      []string
 		jsonOut     bool
 	)
 
@@ -559,19 +687,15 @@ func newTriggerUpdateCmd() *cobra.Command {
 		Use:   "update <trigger-id>",
 		Short: "Update a project trigger",
 		Long: heredoc.Docf(`
-			Change an existing trigger. Only the flags you pass are changed. The event
-			source (provider and repository) is fixed when the trigger is created; to
-			change it, delete the trigger and create a new one. Run %[1]scircleci help triggers%[1]s
-			for what each event preset means.
-
+			Change an existing trigger; only the flags you pass change. Its event source is fixed at creation. See %[1]scircleci help triggers%[1]s.
 			JSON fields: id, created_at, event_name, event_preset, config_ref, checkout_ref, disabled, rules[].event_type/event_ref/rule
 		`, "`"),
 		Example: heredoc.Doc(`
 			# Pause a trigger without deleting it
 			$ circleci project trigger update a1b2c3d4-... --disable
 
-			# Resume it
-			$ circleci project trigger update a1b2c3d4-... --enable
+			# Move a schedule to Fridays at 17:00 and run it as the system user
+			$ circleci project trigger update a1b2c3d4-... --cron "0 17 * * 5" --attribution-actor system
 
 			# Only build tag pushes, and output the result as JSON
 			$ circleci project trigger update a1b2c3d4-... --event-preset only-tags --json
@@ -601,6 +725,18 @@ func newTriggerUpdateCmd() *cobra.Command {
 			if flags.Changed("checkout-ref") {
 				input.CheckoutRef = &checkoutRef
 			}
+			if flags.Changed("cron") || flags.Changed("event-name") || flags.Changed("attribution-actor") {
+				input.Schedule = &apiclient.TriggerSchedule{Name: eventName, CronExpression: cron, AttributionActor: actor}
+				if err := validateScheduleUpdate(flags.Changed("cron"), flags.Changed("event-name"), flags.Changed("attribution-actor"), *input.Schedule); err != nil {
+					return err
+				}
+			}
+			if flags.Changed("param") {
+				var err error
+				if input.Parameters, err = parseTriggerParams(params); err != nil {
+					return err
+				}
+			}
 			if err := validateTriggerUpdate(input); err != nil {
 				return err
 			}
@@ -622,6 +758,10 @@ func newTriggerUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&rulesValue, "rules", "", rulesFlagUsage+"; replaces every existing rule and any preset")
 	cmd.Flags().StringVar(&configRef, "config-ref", "", "git ref for fetching config (only when the config repo differs from the event source repo)")
 	cmd.Flags().StringVar(&checkoutRef, "checkout-ref", "", "git ref for checking out code (only when the checkout repo differs from the event source repo)")
+	cmd.Flags().StringVar(&cron, "cron", "", "new 5-field cron expression (schedule triggers only)")
+	cmd.Flags().StringVar(&eventName, "event-name", "", "new schedule name (schedule triggers only)")
+	cmd.Flags().StringVar(&actor, "attribution-actor", "", "who scheduled pipelines run as: current or system (schedule triggers only)")
+	cmd.Flags().StringArrayVar(&params, "param", nil, "pipeline parameter as key=value; replaces all existing ones (schedule triggers only)")
 	cmd.MarkFlagsMutuallyExclusive("enable", "disable")
 	cmd.MarkFlagsMutuallyExclusive("event-preset", "rules")
 	cmdutil.AddJSONFlag(cmd, &jsonOut)
@@ -633,14 +773,37 @@ func newTriggerUpdateCmd() *cobra.Command {
 // validateTriggerUpdate rejects an update that changes nothing, or that names an
 // unknown event preset, before any request is made.
 func validateTriggerUpdate(input apiclient.UpdateTriggerInput) error {
-	if input.Disabled == nil && input.EventPreset == nil && input.Rules == nil && input.ConfigRef == nil && input.CheckoutRef == nil {
+	if input.Disabled == nil && input.EventPreset == nil && input.Rules == nil && input.ConfigRef == nil && input.CheckoutRef == nil &&
+		input.Schedule == nil && input.Parameters == nil {
 		return clierrors.New("args.nothing_to_update", "Nothing to update",
 			"No changes were requested.").
-			WithSuggestions("Pass at least one of --enable, --disable, --event-preset, --rules, --config-ref or --checkout-ref").
+			WithSuggestions("Pass at least one of --enable, --disable, --event-preset, --rules, --config-ref, --checkout-ref, --cron, --event-name, --attribution-actor or --param").
 			WithExitCode(clierrors.ExitBadArguments)
 	}
 	if input.EventPreset != nil && *input.EventPreset != "" {
 		if err := validateEventPreset(*input.EventPreset); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateScheduleUpdate checks the schedule flags an update was given. An empty
+// value would be dropped from the request and change nothing, so it is rejected
+// rather than silently ignored.
+func validateScheduleUpdate(cronSet, nameSet, actorSet bool, s apiclient.TriggerSchedule) error {
+	if cronSet {
+		if err := validateCron(s.CronExpression); err != nil {
+			return err
+		}
+	}
+	if nameSet && s.Name == "" {
+		return clierrors.New("args.invalid_flag", "Empty schedule name",
+			"--event-name cannot be empty.").
+			WithExitCode(clierrors.ExitBadArguments)
+	}
+	if actorSet {
+		if err := validateAttributionActor(s.AttributionActor); err != nil {
 			return err
 		}
 	}
@@ -692,6 +855,12 @@ func runTriggerUpdate(ctx context.Context, client *apiclient.Client, triggerID, 
 func triggerAPIErr(err error, triggerID string) error {
 	return cmdutil.APIErr(err, triggerID, "trigger.not_found", "No trigger found with ID %q.",
 		"Run 'circleci project trigger list --pipeline-definition-id <id>' to see trigger IDs")
+}
+
+// createRulesNeedRepoErr is rulesNeedRepoErr with the suggestion that fits a create.
+func createRulesNeedRepoErr(p provider.Provider) error {
+	return rulesNeedRepoErr(p).
+		WithSuggestions("Use --rules with one of: " + provider.List(provider.TriggerSource, provider.Provider.HasRepo))
 }
 
 func rulesNeedRepoErr(p provider.Provider) *clierrors.CLIError {
