@@ -5982,6 +5982,7 @@ List selected test atoms on stdout
 | `--run-tests all\|impacted\|none\|default`                                                                                                            | Which tests to select and run (default default)                                                                                                |
 | `-t, --test-atom-pattern REGEXP`                                                                                                                      | Only consider discovered test atoms matching this regular expression                                                                           |
 | `--runner auto\|codeception\|cucumber\|cypress\|django\|exunit\|gotestsum\|gradle\|jest\|minitest\|mocha\|phpunit\|playwright\|pytest\|rspec\|vitest` | Test runner to use when the suite is not defined in .circleci/test-suites.yml. 'auto' detects the runner from the project files (default auto) |
+| `--parameters VARIABLES`                                                                                                                              | Additional variables for use in commands e.g. --parameters="var1=value1;var2=value2". Reference in commands with '<< parameters.var1 >>'       |
 
 
 **Arguments:**
@@ -5998,6 +5999,7 @@ Run a test suite
 | `--run-tests all\|impacted\|none\|default`                                                                                                            | Which tests to select and run (default default)                                                                                                |
 | `-t, --test-atom-pattern REGEXP`                                                                                                                      | Only consider discovered test atoms matching this regular expression                                                                           |
 | `--runner auto\|codeception\|cucumber\|cypress\|django\|exunit\|gotestsum\|gradle\|jest\|minitest\|mocha\|phpunit\|playwright\|pytest\|rspec\|vitest` | Test runner to use when the suite is not defined in .circleci/test-suites.yml. 'auto' detects the runner from the project files (default auto) |
+| `--parameters VARIABLES`                                                                                                                              | Additional variables for use in commands e.g. --parameters="var1=value1;var2=value2". Reference in commands with '<< parameters.var1 >>'       |
 
 
 **Arguments:**
