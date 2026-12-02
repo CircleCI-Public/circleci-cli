@@ -117,6 +117,8 @@ func TestRunWatch_ByUUID(t *testing.T) {
 	runID := "0b0e6eca-4e9a-43d7-b74e-a7ed4b7d11cd"
 	_, env := setupWatchFake(t, runID, "b0000000-0000-4000-8000-0000000f0a01", "success")
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
 		Args:    []string{"run", "watch", runID},
@@ -127,6 +129,16 @@ func TestRunWatch_ByUUID(t *testing.T) {
 	assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
 	assert.Check(t, cmp.Contains(result.Stderr, runID), "stderr: %s", result.Stderr)
 	assert.Check(t, cmp.Contains(result.Stderr, "succeeded"), "stderr: %s", result.Stderr)
+
+	t.Run("records telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(runID)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(watchProjectID)))
+		assert.Check(t, cmp.Equal(props["branch_hash"], sha256Hex(watchProjectID+":main")))
+		assert.Check(t, cmp.Equal(props["commit_sha_hash"], sha256Hex("abc1234def5678abcdef")))
+		assert.Check(t, cmp.Equal(props["run_status"], "succeeded"))
+		assert.Check(t, cmp.Equal(props["run_final_status"], "succeeded"))
+	})
 }
 
 // --- watch latest (no number arg) ---
@@ -161,6 +173,8 @@ func TestRunWatch_Latest(t *testing.T) {
 func TestRunWatch_Failed(t *testing.T) {
 	_, env := setupWatchFake(t, "f0000000-0000-4000-8000-000000000003", "b0000000-0000-4000-8000-0000000f0003", "failed")
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
 		Args:    []string{"run", "watch", "75", "--project", watchSlug},
@@ -170,6 +184,12 @@ func TestRunWatch_Failed(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 1, "stderr: %s", result.Stderr)
 	assert.Check(t, cmp.Contains(result.Stderr, "failed"), "stderr: %s", result.Stderr)
+
+	t.Run("records telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_status"], "failed"))
+		assert.Check(t, cmp.Equal(props["run_final_status"], "failed"))
+	})
 }
 
 // --- failed pipeline with a failed job → suggests viewing logs ---
@@ -266,6 +286,8 @@ func TestRunWatch_WithWarnings(t *testing.T) {
 func TestRunWatch_Cancelled(t *testing.T) {
 	_, env := setupWatchFake(t, "f0000000-0000-4000-8000-000000000004", "b0000000-0000-4000-8000-0000000f0004", "canceled")
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
 		Args:    []string{"run", "watch", "75", "--project", watchSlug},
@@ -275,12 +297,20 @@ func TestRunWatch_Cancelled(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 6, "stderr: %s", result.Stderr)
 	assert.Check(t, cmp.Contains(result.Stderr, "cancelled"), "stderr: %s", result.Stderr)
+
+	t.Run("records telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_status"], "canceled"))
+		assert.Check(t, cmp.Equal(props["run_final_status"], "canceled"))
+	})
 }
 
 // --- --sha: run already present ---
 
 func TestRunWatch_SHA(t *testing.T) {
 	_, env := setupWatchFake(t, "f0000000-0000-4000-8000-000000000005", "b0000000-0000-4000-8000-0000000f0005", "success")
+
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary: binaryPath,
@@ -292,6 +322,13 @@ func TestRunWatch_SHA(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
 	assert.Check(t, cmp.Contains(result.Stderr, "succeeded"), "stderr: %s", result.Stderr)
+
+	t.Run("records telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex("f0000000-0000-4000-8000-000000000005")))
+		assert.Check(t, cmp.Equal(props["commit_sha_hash"], sha256Hex("abc1234def5678abcdef")))
+		assert.Check(t, cmp.Equal(props["run_final_status"], "succeeded"))
+	})
 }
 
 // --- --sha: not found within wait window → exit 5 ---
@@ -305,6 +342,8 @@ func TestRunWatch_SHA_NotFound(t *testing.T) {
 	env.CircleCIURL = fake.URL()
 	env.Extra["CIRCLE_SHA_WAIT_MS"] = "50"
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary: binaryPath,
 		Args: []string{"run", "watch", "--sha", "deadbeef",
@@ -315,6 +354,14 @@ func TestRunWatch_SHA_NotFound(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 5, "stderr: %s", result.Stderr) // ExitNotFound
 	assert.Check(t, cmp.Contains(result.Stderr, "No run found"), "stderr: %s", result.Stderr)
+
+	t.Run("records telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		for _, key := range []string{"run_id_hash", "run_status", "run_final_status"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+	})
 }
 
 // --- --failfast: exit immediately when a job fails, without waiting for the rest of the run ---
@@ -342,6 +389,8 @@ func TestRunWatch_FailFast(t *testing.T) {
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
 		Args:    []string{"run", "watch", "79", "--project", watchSlug, "--failfast"},
@@ -361,6 +410,12 @@ func TestRunWatch_FailFast(t *testing.T) {
 	assert.Check(t, !strings.Contains(result.Stderr, "workflow rerun"), "stderr: %s", result.Stderr)
 	assert.Check(t, cmp.Equal(result.Stdout, ""))
 	assert.Check(t, golden.String(normalizeWatchElapsed(result.Stderr), t.Name()+".stderr.txt"))
+
+	t.Run("records telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_status"], "in_progress"))
+		assert.Check(t, cmp.Equal(props["run_final_status"], "failed"))
+	})
 }
 
 // --- dynamic config: the setup workflow succeeds, the continued config is rejected ---
@@ -457,6 +512,8 @@ func TestRunWatch_Timeout(t *testing.T) {
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
 		Args:    []string{"run", "watch", "77", "--project", watchSlug, "--timeout", "1s"},
@@ -465,6 +522,15 @@ func TestRunWatch_Timeout(t *testing.T) {
 	})
 
 	assert.Equal(t, result.ExitCode, 8, "stderr: %s", result.Stderr) // ExitTimeout
+
+	t.Run("records telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_status"], "in_progress"))
+		for _, key := range []string{"run_final_status"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+	})
 }
 
 // --- Ctrl-C during polling exits within a poll interval (regression: was stuck for 5–30s) ---

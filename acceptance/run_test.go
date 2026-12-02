@@ -2112,3 +2112,69 @@ func TestRunCancel_NoToken(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 3, "stderr: %s", result.Stderr)
 }
+
+// A failed lookup by ID still records run_id_hash: the hash of the UUID
+// argument, or for run watch by number, of the pipeline ID the number resolved
+// to. Nothing about the run is recorded, since it was never fetched.
+func TestRunTelemetry_FailedLookupRecordsArgHash(t *testing.T) {
+	unknownID := "e0000000-0000-4000-8000-00000000dead"
+	numberRunID := "e0000000-0000-4000-8000-00000000beef"
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantHash string
+		setup    func(fake *fakes.CircleCI)
+	}{
+		{
+			name:     "run get",
+			args:     []string{"run", "get", unknownID},
+			wantHash: sha256Hex(unknownID),
+		},
+		{
+			name:     "run watch",
+			args:     []string{"run", "watch", unknownID},
+			wantHash: sha256Hex(unknownID),
+		},
+		{
+			name:     "run watch by number",
+			args:     []string{"run", "watch", "81", "--project", watchSlug},
+			wantHash: sha256Hex(numberRunID),
+			setup: func(fake *fakes.CircleCI) {
+				addProjectBySlug(fake, watchSlug, watchProjectID)
+				fake.AddRun(numberRunID, fakeRun(numberRunID, 81, "created", watchSlug, "main"))
+				fake.AddProjectRuns(watchSlug, fakeRun(numberRunID, 81, "created", watchSlug, "main"))
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := fakes.NewCircleCI(t)
+			if tt.setup != nil {
+				tt.setup(fake)
+			}
+
+			env := testenv.New(t)
+			env.Token = testToken
+			env.CircleCIURL = fake.URL()
+			segment := fakeSegmentEnv(t, env)
+
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary:  binaryPath,
+				Args:    tt.args,
+				Env:     env.Environ(),
+				WorkDir: t.TempDir(),
+			})
+
+			assert.Check(t, cmp.Equal(result.ExitCode, 5), "stderr: %s", result.Stderr) // ExitNotFound
+
+			props := awaitCommandProps(t, segment)
+			assert.Check(t, cmp.Equal(props["run_id_hash"], tt.wantHash))
+			for _, key := range []string{"run_status", "project_id_hash", "branch_hash", "commit_sha_hash"} {
+				_, ok := props[key]
+				assert.Check(t, !ok, "%s must be absent: %v", key, props)
+			}
+		})
+	}
+}
