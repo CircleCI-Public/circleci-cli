@@ -72,6 +72,7 @@ func setupWorkflowFake(t *testing.T) (*fakes.CircleCI, *testenv.TestEnv) {
 
 func TestWorkflowGet(t *testing.T) {
 	fake, env := setupWorkflowFake(t)
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -82,6 +83,39 @@ func TestWorkflowGet(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
 	assert.Check(t, golden.String(normalizeAppHost(result.Stdout, fake.URL()), t.Name()+".txt"))
+
+	t.Run("records workflow telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["workflow_id_hash"], sha256Hex(testWorkflowDetailID)))
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(testPipelineForWF)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(wfProjectID)))
+		assert.Check(t, cmp.Equal(props["workflow_status"], "failed"))
+		for _, key := range []string{"branch_hash", "commit_sha_hash", "run_status"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+	})
+}
+
+func TestWorkflowGet_JobsFetchFails(t *testing.T) {
+	fake, env := setupWorkflowFake(t)
+	fake.SetWorkflowJobsV3Status(testWorkflowDetailID, http.StatusNotFound)
+	segment := fakeSegmentEnv(t, env)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"workflow", "get", testWorkflowDetailID},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 5), "stderr: %s", result.Stderr) // ExitNotFound
+	props := awaitCommandProps(t, segment)
+	assert.Check(t, cmp.Equal(props["workflow_id_hash"], sha256Hex(testWorkflowDetailID)))
+	for _, key := range []string{"workflow_status", "run_id_hash", "project_id_hash"} {
+		_, ok := props[key]
+		assert.Check(t, !ok, "%s must be absent: %v", key, props)
+	}
 }
 
 func TestWorkflowGet_Color(t *testing.T) {
@@ -145,6 +179,7 @@ func TestWorkflowGet_NotFound(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -154,6 +189,12 @@ func TestWorkflowGet_NotFound(t *testing.T) {
 	})
 
 	assert.Equal(t, result.ExitCode, 5, "stderr: %s", result.Stderr) // ExitNotFound
+	// The all-zero UUID is uuid.Nil, which records no hash.
+	props := awaitCommandProps(t, segment)
+	for _, key := range []string{"workflow_id_hash", "workflow_status"} {
+		_, ok := props[key]
+		assert.Check(t, !ok, "%s must be absent: %v", key, props)
+	}
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
