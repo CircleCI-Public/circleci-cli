@@ -1,1 +1,2 @@
+hint: this endpoint has a dedicated command: circleci run get <run-id> (see circleci run --help)
 error: GET /api/v3/runs/does-not-exist: 404 Not Found

@@ -1,0 +1,1 @@
+hint: this endpoint has a dedicated command: circleci run get <run-id> (see circleci run --help)
