@@ -188,6 +188,10 @@ type sshCommandJSON struct {
 }
 
 func runRerun(ctx context.Context, client *apiclient.Client, id string, opts rerunOpts, jsonOut bool) error {
+	// Recorded before any API call, so a refused rerun still says which
+	// workflow the user tried to rerun.
+	recordRerunWorkflowHash(ctx, "rerun_from_workflow_id_hash", id)
+
 	var jobs []apiclient.WorkflowJobV3
 	if len(opts.jobs) > 0 {
 		wfID, err := uuid.Parse(id)
@@ -224,6 +228,7 @@ func runRerun(ctx context.Context, client *apiclient.Client, id string, opts rer
 	if err != nil {
 		return rerunErr(err, id)
 	}
+	recordRerunWorkflowHash(ctx, "workflow_id_hash", newID)
 
 	if jsonOut {
 		// A failed wait still prints what it found before returning its
@@ -465,4 +470,13 @@ func rerunErr(err error, id string) error {
 		)
 	}
 	return cliErr
+}
+
+// recordRerunWorkflowHash hashes a workflow ID in canonical UUID form under key,
+// so it joins with workflow_id_hash from workflow get. An ID that does not parse
+// is not recorded.
+func recordRerunWorkflowHash(ctx context.Context, key, id string) {
+	if parsed, err := uuid.Parse(id); err == nil {
+		cmdutil.SetHashedID(ctx, key, parsed)
+	}
 }

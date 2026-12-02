@@ -552,6 +552,7 @@ func TestWorkflowList_NoArg_NoRuns(t *testing.T) {
 
 func TestWorkflowRerun(t *testing.T) {
 	fake, env := setupWorkflowFake(t)
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -580,6 +581,34 @@ func TestWorkflowRerun(t *testing.T) {
 			Body: new(`{"is_from_failed":false}`),
 		}, ignoreCommonHeaders))
 	})
+
+	t.Run("records rerun telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["workflow_id_hash"], sha256Hex(fakes.DefaultRerunWorkflowID)))
+		assert.Check(t, cmp.Equal(props["rerun_from_workflow_id_hash"], sha256Hex(testWorkflowDetailID)))
+	})
+}
+
+// TestWorkflowRerun_NonUUIDNewID pins that a new workflow ID that is not a UUID
+// is left out, while the source workflow is still recorded.
+func TestWorkflowRerun_NonUUIDNewID(t *testing.T) {
+	fake, env := setupWorkflowFake(t)
+	fake.SetRerunNewWorkflowID(testWorkflowDetailID, "not-a-uuid")
+	segment := fakeSegmentEnv(t, env)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"workflow", "rerun", testWorkflowDetailID},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Assert(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+
+	props := awaitCommandProps(t, segment)
+	_, ok := props["workflow_id_hash"]
+	assert.Check(t, !ok, "a non-UUID new ID must not be recorded: %v", props)
+	assert.Check(t, cmp.Equal(props["rerun_from_workflow_id_hash"], sha256Hex(testWorkflowDetailID)))
 }
 
 // TestWorkflowRerun_JSON pins the machine-readable shape. Reporting the new
@@ -858,6 +887,7 @@ func TestWorkflowRerun_SSH_Timeout(t *testing.T) {
 	queued := fakes.JobV3{ID: wfSSHRerunJobID, Name: "run-tests", Type: "build", Phase: "queued"}
 	fake.AddWorkflowJobsV3(fakes.DefaultRerunWorkflowID, queued)
 	fake.AddJobV3(queued)
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -868,6 +898,12 @@ func TestWorkflowRerun_SSH_Timeout(t *testing.T) {
 
 	assert.Check(t, cmp.Equal(result.ExitCode, 8), "stderr: %s", result.Stderr) // ExitTimeout
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+
+	t.Run("records rerun telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["workflow_id_hash"], sha256Hex(fakes.DefaultRerunWorkflowID)))
+		assert.Check(t, cmp.Equal(props["rerun_from_workflow_id_hash"], sha256Hex(testWorkflowDetailID)))
+	})
 }
 
 // TestWorkflowRerun_SSH_Timeout_JSON reruns two jobs, one of which connects
@@ -1098,6 +1134,7 @@ func TestWorkflowRerun_SSHDisabled(t *testing.T) {
 func TestWorkflowRerun_Disabled(t *testing.T) {
 	fake, env := setupWorkflowFake(t)
 	fake.SetRerunError(testWorkflowDetailID, http.StatusBadRequest, "Rerun requests are disabled")
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -1110,6 +1147,13 @@ func TestWorkflowRerun_Disabled(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.Stdout, ""))
 	assert.Check(t, cmp.Contains(result.Stderr, "Rerun requests are disabled"))
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+
+	t.Run("records only the workflow it tried to rerun", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["rerun_from_workflow_id_hash"], sha256Hex(testWorkflowDetailID)))
+		_, hasNew := props["workflow_id_hash"]
+		assert.Check(t, !hasNew, "a refused rerun has no new workflow to record: %v", props)
+	})
 }
 
 // TestWorkflowRerun_NotFinished pins the refusal agents hit most with
