@@ -101,3 +101,37 @@ func TestVCSSlug(t *testing.T) {
 		assert.Check(t, cmp.Equal(VCSSlug(c.in), c.want), "VCSSlug(%q)", c.in)
 	}
 }
+
+func TestPlanURL(t *testing.T) {
+	tests := []struct {
+		name string
+		slug string
+		want string
+	}{
+		{name: "github", slug: "gh/acme/app", want: "https://app.circleci.com/settings/plan/github/acme/overview"},
+		{name: "long github", slug: "github/acme/app", want: "https://app.circleci.com/settings/plan/github/acme/overview"},
+		{name: "bitbucket", slug: "bb/acme/app", want: "https://app.circleci.com/settings/plan/bitbucket/acme/overview"},
+		{
+			name: "standalone org keeps its id",
+			slug: "circleci/5TAfCCBjLchj2MTDnK8qLh/QkkKFrDBa1Lwr2wFNJwWSu",
+			want: "https://app.circleci.com/settings/plan/circleci/5TAfCCBjLchj2MTDnK8qLh/overview",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := PlanURL(testAppURL, tc.slug)
+			assert.NilError(t, err)
+			assert.Check(t, cmp.Equal(got, tc.want))
+		})
+	}
+
+	t.Run("unknown vcs", func(t *testing.T) {
+		_, err := PlanURL(testAppURL, "gl/acme/app")
+		assert.Check(t, cmp.ErrorContains(err, `no plan page for VCS "gl"`))
+	})
+
+	t.Run("invalid slug", func(t *testing.T) {
+		_, err := PlanURL(testAppURL, "acme")
+		assert.Check(t, cmp.ErrorContains(err, "invalid slug"))
+	})
+}

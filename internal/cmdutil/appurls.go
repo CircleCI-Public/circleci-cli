@@ -89,6 +89,28 @@ func ProjectURL(appURL, slug string) (string, error) {
 	), nil
 }
 
+// PlanURL returns the plan overview page of the org that owns projectSlug: the
+// page the web app's "View upgrade options" button opens. The web app's plan
+// routes take the long VCS name, so "gh/acme/app" becomes
+// <app>/settings/plan/github/acme/overview. A standalone org ("circleci/<id>")
+// keeps its id.
+func PlanURL(appURL, projectSlug string) (string, error) {
+	vcs, org, _, err := ParseSlug(projectSlug)
+	if err != nil {
+		return "", err
+	}
+	switch vcs {
+	case "gh", "github":
+		vcs = "github"
+	case "bb", "bitbucket":
+		vcs = "bitbucket"
+	case "circleci":
+	default:
+		return "", fmt.Errorf("no plan page for VCS %q", vcs)
+	}
+	return fmt.Sprintf("%s/settings/plan/%s/%s/overview", appURL, vcs, url.PathEscape(org)), nil
+}
+
 // ContextsURL returns the CircleCI contexts settings page URL for the given org slug.
 func ContextsURL(appURL, orgSlug string) (string, error) {
 	parts := strings.SplitN(orgSlug, "/", 2)

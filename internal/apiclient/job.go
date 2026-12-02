@@ -141,9 +141,13 @@ type JobV3 struct {
 // JobError holds an error the V3 API attaches to a job, such as the
 // free-plan-no-credits-available reason a job is blocked with. A blocked job
 // never starts, so it has no steps and this is the only explanation for it.
+//
+// URL is not from the API: the CLI sets it to the org's plan page when a plan
+// upgrade fixes the error (see cmdutil.AddUpgradeLinks).
 type JobError struct {
 	Type    string `json:"type"`
 	Message string `json:"message"`
+	URL     string `json:"url,omitempty"`
 }
 
 // JobWarning holds a non-fatal warning the V3 API attaches to a job, such as
@@ -212,7 +216,7 @@ func (w jobWire) toJobV3() *JobV3 {
 		WorkflowID: w.References.Workflow.ID,
 	}
 	for _, e := range a.Errors {
-		j.Errors = append(j.Errors, JobError(e))
+		j.Errors = append(j.Errors, JobError{Type: e.Type, Message: e.Message})
 	}
 	for _, w := range a.Warnings {
 		j.Warnings = append(j.Warnings, JobWarning{

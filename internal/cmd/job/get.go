@@ -56,7 +56,7 @@ func newGetCmd() *cobra.Command {
 			Job IDs are shown in the output of 'circleci workflow get' and
 			'circleci run get --json'.
 
-			JSON fields: id, name, type, status, started_at, stopped_at, project_id, pipeline_id, workflow_id, errors[].type/message, warnings[].type/message/description/url, executions[].index/steps[].name/type/status/duration/exit_code
+			JSON fields: id, name, type, status, started_at, stopped_at, project_id, pipeline_id, workflow_id, errors[].type/message/url, warnings[].type/message/description/url, executions[].index/steps[].name/type/status/duration/exit_code
 		`),
 		Example: heredoc.Doc(`
 			# Get job details by UUID
@@ -104,6 +104,7 @@ func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut
 	if err != nil {
 		return cmdutil.APIErr(err, id.String(), "job.not_found", "No job found for %q.")
 	}
+	cmdutil.AddUpgradeLinks(ctx, client, job.ProjectID, job.Errors)
 
 	if jsonOut {
 		return iostream.PrintJSON(ctx, job)
@@ -150,6 +151,9 @@ func jobMarkdown(j *apiclient.JobV3, u string) string {
 		for _, e := range j.Errors {
 			_, _ = fmt.Fprintf(&md, "- %s\n", strings.TrimSpace(e.Message))
 			_, _ = fmt.Fprintf(&md, "  code: %s\n", e.Type)
+			if e.URL != "" {
+				_, _ = fmt.Fprintf(&md, "  upgrade: %s\n", e.URL)
+			}
 		}
 	}
 
@@ -199,6 +203,7 @@ func SummaryMarkdown(ctx context.Context, client *apiclient.Client, jobID uuid.U
 	if err != nil {
 		return "", cmdutil.APIErr(err, jobID.String(), "job.not_found", "No job found for %q.")
 	}
+	cmdutil.AddUpgradeLinks(ctx, client, j.ProjectID, j.Errors)
 	appURL, err := cmdutil.AppURL(ctx)
 	if err != nil {
 		return "", err

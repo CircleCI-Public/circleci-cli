@@ -1,0 +1,9 @@
+## blocked jobs
+
+- test-linux: This job has been blocked because no credits are available on your plan. Please upgrade to continue building.
+  code: free-plan-no-credits-available
+  upgrade: http://app.circleci.test/settings/plan/github/acme/overview?utm_source=circleci-cli&utm_medium=terminal&utm_campaign=plan-blocked-job&utm_content=free-plan-no-credits-available
+- test-arm: This job has been blocked because resource-class:arm.xlarge is not available on your plan. Please upgrade to continue building.
+  code: resource-class-not-in-plan
+  upgrade: http://app.circleci.test/settings/plan/github/acme/overview?utm_source=circleci-cli&utm_medium=terminal&utm_campaign=plan-blocked-job&utm_content=resource-class-not-in-plan
+
