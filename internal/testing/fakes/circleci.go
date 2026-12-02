@@ -243,6 +243,7 @@ type CircleCI struct {
 	compileOutputYAML  string
 	compileErrors      []string
 	lastCompileOwnerID string
+	lastCompileParams  map[string]any
 
 	// Org state.
 	orgs         map[string]Org    // org UUID → org
@@ -6199,6 +6200,15 @@ func (f *CircleCI) LastCompileOwnerID() string {
 	return f.lastCompileOwnerID
 }
 
+// LastCompileParams returns the pipeline_parameters sent on the most recent
+// compile request (nil if none were sent). Tests use it to assert that
+// --pipeline-parameters reached the API intact.
+func (f *CircleCI) LastCompileParams() map[string]any {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.lastCompileParams
+}
+
 // Org is a stored organization served by GET /api/v3/orgs.
 //
 // Slug is a test-side handle only: it satisfies filter[slug] lookups but is
@@ -6230,9 +6240,13 @@ func (f *CircleCI) AddOrg(id, slug, name, vcsType string) {
 // meta.messages, mirroring the real endpoint.
 func (f *CircleCI) handleCompileConfig(w http.ResponseWriter, r *http.Request) {
 	// Capture the referenced org so tests can assert that --org (slug or UUID)
-	// resolved to the expected organization UUID before the compile call.
+	// resolved to the expected organization UUID before the compile call, and
+	// the pipeline parameters so tests can assert they arrived intact.
 	var body struct {
 		Data struct {
+			Attributes struct {
+				PipelineParameters map[string]any `json:"pipeline_parameters"`
+			} `json:"attributes"`
 			References struct {
 				Org struct {
 					ID string `json:"id"`
@@ -6244,6 +6258,7 @@ func (f *CircleCI) handleCompileConfig(w http.ResponseWriter, r *http.Request) {
 
 	f.mu.Lock()
 	f.lastCompileOwnerID = body.Data.References.Org.ID
+	f.lastCompileParams = body.Data.Attributes.PipelineParameters
 	valid := f.compileValid
 	outputYAML := f.compileOutputYAML
 	errs := f.compileErrors

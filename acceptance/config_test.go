@@ -860,6 +860,34 @@ func TestConfigProcess_WithParams(t *testing.T) {
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
+// TestConfigProcess_WithMultiKeyParams passes an inline map with several keys.
+// More than one colon makes the value an invalid Windows path rather than a
+// missing one, which used to fail the read instead of falling back to inline
+// YAML (issue #2042).
+func TestConfigProcess_WithMultiKeyParams(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	fake.SetCompileResponse(true, testCompiledYAML)
+
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+
+	dir := t.TempDir()
+	writeConfig(t, dir, testConfigYAML)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"config", "process", ".circleci/config.yml", "--pipeline-parameters", "{env: staging, deploy: true}"},
+		Env:     env.Environ(),
+		WorkDir: dir,
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 0))
+	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+	assert.Check(t, cmp.DeepEqual(fake.LastCompileParams(), map[string]any{"env": "staging", "deploy": true}))
+}
+
 // TestConfigProcess_InfersOrgFromGitRemote is the config process counterpart of
 // TestConfigValidate_InfersOrgFromGitRemote: process shares the same org
 // resolution, so with no --org the org is inferred from the git remote and
