@@ -4376,11 +4376,15 @@ JSON fields: id, created_at, event_name, event_preset, config_ref, checkout_ref,
 
 | Flag                              | Description                                                                                                                                                                                                                                                                                                                                             |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--checkout-ref string`           | Git ref for checking out code (only needed when checkout repo differs from event source repo)                                                                                                                                                                                                                                                           |
-| `--config-ref string`             | Git ref for fetching config (only needed when config repo differs from event source repo)                                                                                                                                                                                                                                                               |
+| `--attribution-actor string`      | Who scheduled pipelines run as: current or system (schedule only; default current)                                                                                                                                                                                                                                                                      |
+| `--checkout-ref string`           | Git ref for checking out code, e.g. the branch a schedule runs on (required for schedule; otherwise only needed when checkout repo differs from event source repo)                                                                                                                                                                                      |
+| `--config-ref string`             | Git ref for fetching config (required for schedule; otherwise only needed when config repo differs from event source repo)                                                                                                                                                                                                                              |
+| `--cron string`                   | Schedule as a 5-field cron expression, e.g. "0 8 * * 1" (required for schedule)                                                                                                                                                                                                                                                                         |
+| `--event-name string`             | Schedule name (required for schedule)                                                                                                                                                                                                                                                                                                                   |
 | `--event-preset string`           | Event preset for filtering trigger events (one of: all-pushes, only-tags, default-branch-pushes, only-build-prs, only-open-prs, only-labeled-prs, only-merged-prs, only-ready-for-review-prs, only-branch-delete, only-build-pushes-to-non-draft-prs, only-merged-or-closed-prs, pr-comment-equals-run-ci, non-draft-pr-opened, pushes-to-merge-queues) |
 | `--jq string`                     | Process values from the response using jq syntax (see `circleci help formatting`)                                                                                                                                                                                                                                                                       |
 | `--json`                          | Output as JSON                                                                                                                                                                                                                                                                                                                                          |
+| `--param stringArray`             | Pipeline parameter as key=value (schedule only; repeatable)                                                                                                                                                                                                                                                                                             |
 | `--pipeline-definition-id string` | Pipeline definition ID (required)                                                                                                                                                                                                                                                                                                                       |
 | `--project string`                | Project slug (e.g. gh/org/repo); defaults to git remote                                                                                                                                                                                                                                                                                                 |
 | `--project-id string`             | Project UUID (overrides --project)                                                                                                                                                                                                                                                                                                                      |
@@ -4392,6 +4396,8 @@ JSON fields: id, created_at, event_name, event_preset, config_ref, checkout_ref,
 
 **Examples:**
 
+- Run main every Monday at 08:00: 
+  `circleci project trigger create --provider schedule --pipeline-definition-id a1b2c3d4-... --event-name weekly --cron "0 8 * * 1" --config-ref main --checkout-ref main --param deploy=true`
 - Create a GitHub App trigger (provider defaults to github_app): 
   `circleci project trigger create --pipeline-definition-id a1b2c3d4-... --repo-id 123456789`
 - Create a trigger for a Cursor repository (Origin needs the owner/name too): 
@@ -4466,33 +4472,33 @@ JSON fields: id, created_at, event_name, event_preset, config_ref, checkout_ref,
 
 Update a project trigger
 
-Change an existing trigger. Only the flags you pass are changed. The event
-source (provider and repository) is fixed when the trigger is created; to
-change it, delete the trigger and create a new one. Run `circleci help triggers`
-for what each event preset means.
-
+Change an existing trigger; only the flags you pass change. Its event source is fixed at creation. See `circleci help triggers`.
 JSON fields: id, created_at, event_name, event_preset, config_ref, checkout_ref, disabled, rules[].event_type/event_ref/rule
 
-| Flag                    | Description                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--checkout-ref string` | git ref for checking out code (only when the checkout repo differs from the event source repo)                                                                                                                                                                                                                                                          |
-| `--config-ref string`   | git ref for fetching config (only when the config repo differs from the event source repo)                                                                                                                                                                                                                                                              |
-| `--disable`             | pause the trigger without deleting it                                                                                                                                                                                                                                                                                                                   |
-| `--enable`              | resume the trigger so matching events start pipelines                                                                                                                                                                                                                                                                                                   |
-| `--event-preset string` | event preset for filtering trigger events (one of: all-pushes, only-tags, default-branch-pushes, only-build-prs, only-open-prs, only-labeled-prs, only-merged-prs, only-ready-for-review-prs, only-branch-delete, only-build-pushes-to-non-draft-prs, only-merged-or-closed-prs, pr-comment-equals-run-ci, non-draft-pr-opened, pushes-to-merge-queues) |
-| `--jq string`           | Process values from the response using jq syntax (see `circleci help formatting`)                                                                                                                                                                                                                                                                       |
-| `--json`                | Output as JSON                                                                                                                                                                                                                                                                                                                                          |
-| `--project string`      | project slug (e.g. gh/org/repo); only needed for a project's OAuth trigger                                                                                                                                                                                                                                                                              |
-| `--project-id string`   | project UUID (overrides --project)                                                                                                                                                                                                                                                                                                                      |
-| `--rules string`        | custom trigger rules as a JSON array, or @file, or @- for stdin; replaces every existing rule and any preset                                                                                                                                                                                                                                            |
+| Flag                         | Description                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--attribution-actor string` | who scheduled pipelines run as: current or system (schedule triggers only)                                                                                                                                                                                                                                                                              |
+| `--checkout-ref string`      | git ref for checking out code (only when the checkout repo differs from the event source repo)                                                                                                                                                                                                                                                          |
+| `--config-ref string`        | git ref for fetching config (only when the config repo differs from the event source repo)                                                                                                                                                                                                                                                              |
+| `--cron string`              | new 5-field cron expression (schedule triggers only)                                                                                                                                                                                                                                                                                                    |
+| `--disable`                  | pause the trigger without deleting it                                                                                                                                                                                                                                                                                                                   |
+| `--enable`                   | resume the trigger so matching events start pipelines                                                                                                                                                                                                                                                                                                   |
+| `--event-name string`        | new schedule name (schedule triggers only)                                                                                                                                                                                                                                                                                                              |
+| `--event-preset string`      | event preset for filtering trigger events (one of: all-pushes, only-tags, default-branch-pushes, only-build-prs, only-open-prs, only-labeled-prs, only-merged-prs, only-ready-for-review-prs, only-branch-delete, only-build-pushes-to-non-draft-prs, only-merged-or-closed-prs, pr-comment-equals-run-ci, non-draft-pr-opened, pushes-to-merge-queues) |
+| `--jq string`                | Process values from the response using jq syntax (see `circleci help formatting`)                                                                                                                                                                                                                                                                       |
+| `--json`                     | Output as JSON                                                                                                                                                                                                                                                                                                                                          |
+| `--param stringArray`        | pipeline parameter as key=value; replaces all existing ones (schedule triggers only)                                                                                                                                                                                                                                                                    |
+| `--project string`           | project slug (e.g. gh/org/repo); only needed for a project's OAuth trigger                                                                                                                                                                                                                                                                              |
+| `--project-id string`        | project UUID (overrides --project)                                                                                                                                                                                                                                                                                                                      |
+| `--rules string`             | custom trigger rules as a JSON array, or @file, or @- for stdin; replaces every existing rule and any preset                                                                                                                                                                                                                                            |
 
 
 **Examples:**
 
 - Pause a trigger without deleting it: 
   `circleci project trigger update a1b2c3d4-... --disable`
-- Resume it: 
-  `circleci project trigger update a1b2c3d4-... --enable`
+- Move a schedule to Fridays at 17:00 and run it as the system user: 
+  `circleci project trigger update a1b2c3d4-... --cron "0 17 * * 5" --attribution-actor system`
 - Only build tag pushes, and output the result as JSON: 
   `circleci project trigger update a1b2c3d4-... --event-preset only-tags --json`
 
@@ -5943,18 +5949,22 @@ CLI command.
 
 ### `circleci testsuite <command> [flags]`
 
-Reduce test execution time while maintaining test confidence by running CircleCI's testsuite tooling.
+Run tests with CircleCI Smarter Testing, in CI and locally, to reduce test execution time while maintaining test confidence.
+
+No configuration is needed: a suite not defined in .circleci/test-suites.yml runs the default suite for the test runner detected from the project files. Define a suite in .circleci/test-suites.yml to customize its commands or enable options.
 
 Available for free:
 - Static test splitting - split tests evenly across parallel execution nodes using previous run timings.
-- Manual rerun of failed tests - Rerun workflow from the CircleCI UI, API or CLI reruns only the tests that failed.
+- Manual rerun of failed tests - rerunning a workflow from failed in the CircleCI UI, API or CLI reruns only the tests that failed.
+- Test results - upload test results to the job's Tests tab and Test Insights.
 
-Available as opt-in paid features:
+Available as opt-in paid features; local runs are not charged:
 - Test impact analysis - run only the tests impacted by your code changes.
 - Dynamic test splitting - distribute tests across parallel execution nodes as they run, reducing node idle time.
+- Dynamic parallelism (experimental) - set the test job's parallelism from the selected tests or a target duration.
 - Auto rerun failed tests - automatically rerun failed tests during your test run.
 
-Each feature is independently enabled, configure them per suite in .circleci/test-suites.yml.
+Each feature is enabled independently: dynamic parallelism in .circleci/config.yml, the others per suite in .circleci/test-suites.yml.
 
 | Flag        | Description                                                                                 |
 | ----------- | ------------------------------------------------------------------------------------------- |
@@ -5976,11 +5986,11 @@ List selected test atoms on stdout
 
 **Arguments:**
 
-`<suite-name>` is the name of the test suite to run, matching a suite defined in .circleci/test-suites.yml.
+`<suite-name>` is the name of the test suite to run. Each name identifies a unique suite, either defined in .circleci/test-suites.yml or detected from the project files.
 
 #### `circleci testsuite run <suite-name> [flags]`
 
-Run a testsuite defined in .circleci/test-suites.yml
+Run a test suite
 
 | Flag                                                                                                                                                  | Description                                                                                                                                    |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -5992,7 +6002,7 @@ Run a testsuite defined in .circleci/test-suites.yml
 
 **Arguments:**
 
-`<suite-name>` is the name of the test suite to run, matching a suite defined in .circleci/test-suites.yml.
+`<suite-name>` is the name of the test suite to run. Each name identifies a unique suite, either defined in .circleci/test-suites.yml or detected from the project files.
 
 #### `circleci testsuite doctor <suite-name> [flags]`
 
@@ -6006,7 +6016,7 @@ Run diagnostics to check your test suite setup
 
 **Arguments:**
 
-`<suite-name>` is the name of the test suite to run, matching a suite defined in .circleci/test-suites.yml.
+`<suite-name>` is the name of the test suite to run. Each name identifies a unique suite, either defined in .circleci/test-suites.yml or detected from the project files.
 
 #### `circleci testsuite impact [flags]`
 
@@ -6047,7 +6057,7 @@ Run diagnostics to check your test suite setup
 
 **Arguments:**
 
-`<suite-name>` is the name of the test suite to run, matching a suite defined in .circleci/test-suites.yml.
+`<suite-name>` is the name of the test suite to generate.
 
 ## Additional Commands
 
