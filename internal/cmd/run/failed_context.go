@@ -36,6 +36,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/bulkhead"
+	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
 )
 
@@ -121,6 +122,7 @@ func FailureReport(ctx context.Context, client *apiclient.Client, r *apiclient.R
 		writeFailedJob(&out, j)
 	}
 
+	addBlockedUpgradeLinks(ctx, client, r, blocked)
 	writeBlockedJobs(&out, blocked)
 
 	writeNextSteps(ctx, client, &out, r, failedWorkflows, failedJobs)
@@ -300,6 +302,16 @@ func writeRunNotices(out *strings.Builder, r *apiclient.RunV3) {
 	}
 }
 
+// addBlockedUpgradeLinks links each blocked job that a plan upgrade unblocks to
+// the org's plan page. Every job in a run belongs to the run's project.
+func addBlockedUpgradeLinks(ctx context.Context, client *apiclient.Client, r *apiclient.RunV3, blocked []blockedJob) {
+	errs := make([][]apiclient.JobError, len(blocked))
+	for i, b := range blocked {
+		errs[i] = b.errors
+	}
+	cmdutil.AddUpgradeLinks(ctx, client, r.ProjectID, errs...)
+}
+
 // writeBlockedJobs writes the jobs that never started and say why.
 func writeBlockedJobs(out *strings.Builder, blocked []blockedJob) {
 	if len(blocked) == 0 {
@@ -309,6 +321,9 @@ func writeBlockedJobs(out *strings.Builder, blocked []blockedJob) {
 	for _, b := range blocked {
 		for _, e := range b.errors {
 			fmt.Fprintf(out, "- %s: %s\n  code: %s\n", b.name, strings.TrimSpace(e.Message), e.Type)
+			if e.URL != "" {
+				fmt.Fprintf(out, "  upgrade: %s\n", e.URL)
+			}
 		}
 	}
 	out.WriteString("\n")
