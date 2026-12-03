@@ -113,6 +113,7 @@ func TestTrigger_SinglePipeline(t *testing.T) {
 	for _, c := range triggerCommands {
 		t.Run(c.name, func(t *testing.T) {
 			fake, env := setupRunTriggerFake(t)
+			segment := fakeSegmentEnv(t, env)
 
 			result := execTrigger(t, env, c.args, "--project", triggerOneSlug, "--branch", "main")
 
@@ -124,6 +125,16 @@ func TestTrigger_SinglePipeline(t *testing.T) {
 				assert.Check(t, cmp.DeepEqual(fake.LastRequest(), createRunRequest(triggerOneProjectID,
 					`{"data":{"attributes":{"checkout":{"branch":"main"},"config":{"branch":"main"}},"references":{"pipeline":{"id":"`+triggerOnePipeline+`"}}}}`),
 					ignoreCommonHeaders))
+			})
+
+			t.Run("check telemetry", func(t *testing.T) {
+				props := awaitCommandProps(t, segment)
+				if c.name == "run_trigger" {
+					assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(fakes.CreatedRunID)))
+					return
+				}
+				_, ok := props["run_id_hash"]
+				assert.Check(t, !ok, "pipeline run must not record run_id_hash: %v", props)
 			})
 		})
 	}
@@ -252,11 +263,18 @@ func TestTrigger_DefinitionNameErrors(t *testing.T) {
 
 func TestTrigger_ProjectNotFound(t *testing.T) {
 	_, env := setupRunTriggerFake(t)
+	segment := fakeSegmentEnv(t, env)
 
 	result := execTrigger(t, env, []string{"run", "trigger"}, "--project", "gh/myorg/typo", "--branch", "main")
 
 	assert.Check(t, cmp.Equal(result.ExitCode, 5))
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+
+	t.Run("records no run_id_hash", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		_, ok := props["run_id_hash"]
+		assert.Check(t, !ok, "a failed trigger must not record run_id_hash: %v", props)
+	})
 }
 
 func TestTrigger_InvalidArgs(t *testing.T) {

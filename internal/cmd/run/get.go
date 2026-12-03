@@ -51,6 +51,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/gitremote"
 	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
+	runpkg "github.com/CircleCI-Public/circleci-cli/internal/run"
 	"github.com/CircleCI-Public/circleci-cli/internal/ui"
 )
 
@@ -283,6 +284,7 @@ func runGet(ctx context.Context, client *apiclient.Client, args []string, projec
 		if err != nil {
 			return err
 		}
+		cmdutil.SetHashedID(ctx, "run_id_hash", id)
 
 		r, err = client.GetRunV3(ctx, id)
 		if err != nil {
@@ -298,6 +300,7 @@ func runGet(ctx context.Context, client *apiclient.Client, args []string, projec
 		}
 		r = latest
 	}
+	runpkg.RecordRunTelemetry(ctx, r)
 
 	if failureReport {
 		return FailureReport(ctx, client, r)
@@ -558,6 +561,7 @@ func runGetInteractive(ctx context.Context, client *apiclient.Client, projectSlu
 			if err != nil {
 				return "", apiErr(err, runID.String())
 			}
+			runpkg.RecordRunTelemetry(ctx, r)
 			return runSummaryMarkdown(ctx, client, r)
 		},
 		RenderWorkflowSummary: func(ctx context.Context, workflowID uuid.UUID) (string, error) {

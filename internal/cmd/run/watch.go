@@ -41,6 +41,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/gitremote"
+	runpkg "github.com/CircleCI-Public/circleci-cli/internal/run"
 	"github.com/CircleCI-Public/circleci-cli/internal/ui"
 )
 
@@ -151,6 +152,7 @@ func runWatch(ctx context.Context, client *apiclient.Client, args []string, proj
 
 	switch {
 	case isUUID:
+		cmdutil.SetHashedID(ctx, "run_id_hash", id)
 		r, err = client.GetRunV3(ctx, id)
 		if err != nil {
 			return apiErr(err, args[0])
@@ -163,6 +165,7 @@ func runWatch(ctx context.Context, client *apiclient.Client, args []string, proj
 		if pErr != nil {
 			return apiErr(pErr, fmt.Sprintf("%s #%s", projectSlug, args[0]))
 		}
+		cmdutil.SetHashedID(ctx, "run_id_hash", p.ID)
 		r, err = client.GetRunV3(ctx, p.ID)
 		if err != nil {
 			return apiErr(err, p.ID.String())
@@ -195,6 +198,8 @@ func runWatch(ctx context.Context, client *apiclient.Client, args []string, proj
 		}
 		r = &runs[0]
 	}
+
+	runpkg.RecordRunTelemetry(ctx, r)
 
 	displayBranch := r.Branch
 	if displayBranch == "" {
@@ -543,6 +548,7 @@ func printWatchLine(ctx context.Context, state ui.RunWatchState, elapsed time.Du
 }
 
 func watchFailFastResult(ctx context.Context, state ui.RunWatchState, runID uuid.UUID, elapsed time.Duration) error {
+	runpkg.RecordRunFinalStatus(ctx, runpkg.TelemetryFailed)
 	printWatchWarnings(ctx, state)
 	names := failedJobNames(state)
 	iostream.ErrPrintf(ctx, "%s Run %s has failing job(s): %s — exiting (%s)\n",
@@ -567,15 +573,18 @@ func watchFinalResult(ctx context.Context, state ui.RunWatchState, runID uuid.UU
 	printWatchWarnings(ctx, state)
 	switch state.Outcome {
 	case "succeeded":
+		runpkg.RecordRunFinalStatus(ctx, runpkg.TelemetrySucceeded)
 		iostream.ErrPrintf(ctx, "%s Run %s succeeded (%s)\n",
 			iostream.SymbolOK(ctx), runID, ui.FormatElapsed(elapsed))
 		return nil
 	case "canceled":
+		runpkg.RecordRunFinalStatus(ctx, runpkg.TelemetryCanceled)
 		iostream.ErrPrintf(ctx, "Run %s was cancelled (%s)\n", runID, ui.FormatElapsed(elapsed))
 		return clierrors.New("run.cancelled", "Run cancelled",
 			fmt.Sprintf("Run %s was cancelled.", runID)).
 			WithExitCode(clierrors.ExitCancelled)
 	default:
+		runpkg.RecordRunFinalStatus(ctx, runpkg.TelemetryFailed)
 		iostream.ErrPrintf(ctx, "%s Run %s failed (%s)\n",
 			iostream.SymbolFail(ctx), runID, ui.FormatElapsed(elapsed))
 		return clierrors.New("run.failed", "Run failed", runFailureMessage(runID, state)).

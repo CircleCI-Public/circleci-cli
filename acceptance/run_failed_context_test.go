@@ -86,6 +86,7 @@ func TestRunGet_FailedContext(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -100,6 +101,12 @@ func TestRunGet_FailedContext(t *testing.T) {
 	for _, req := range fake.AllRequests() {
 		assert.Check(t, req.URL.Path != "/api/v3/jobs/"+fcJob3ID, "read the detail of a job that succeeded")
 	}
+
+	t.Run("records run telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(fcRunID)))
+		assert.Check(t, cmp.Equal(props["run_status"], "failed"))
+	})
 }
 
 // TestRunGet_FailedContext_ParallelExecution exercises a parallel job (two

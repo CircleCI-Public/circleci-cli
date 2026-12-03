@@ -36,6 +36,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/clikit/mdtable"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
+	"github.com/CircleCI-Public/circleci-cli/internal/run"
 	"github.com/CircleCI-Public/circleci-cli/internal/ui"
 )
 
@@ -79,7 +80,7 @@ func newGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runGet(ctx, client, args[0], jsonOut)
+			return runGet(ctx, client, args[0], jsonOut, true)
 		},
 	}
 
@@ -142,20 +143,28 @@ func jobOutputFrom(j apiclient.WorkflowJobV3) jobOutput {
 
 // Get renders a workflow's details exactly as "circleci workflow get" does.
 // It is exported so interactive callers (e.g. "circleci run get") can reuse
-// the same output without duplicating the formatting code.
+// the same output without duplicating the formatting code. It records no
+// telemetry.
 func Get(ctx context.Context, client *apiclient.Client, idStr string, jsonOut bool) error {
-	return runGet(ctx, client, idStr, jsonOut)
+	return runGet(ctx, client, idStr, jsonOut, false)
 }
 
-func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut bool) error {
+func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut, recordTelemetry bool) error {
 	id, err := uuid.Parse(idStr)
 	if err != nil {
 		return err
 	}
 
-	out, err := fetchWorkflowOutput(ctx, client, id)
+	if recordTelemetry {
+		cmdutil.SetHashedID(ctx, "workflow_id_hash", id)
+	}
+
+	wf, out, err := fetchWorkflowOutput(ctx, client, id)
 	if err != nil {
 		return err
+	}
+	if recordTelemetry {
+		run.RecordWorkflowTelemetry(ctx, wf)
 	}
 
 	if jsonOut {
@@ -175,15 +184,15 @@ func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut
 
 // fetchWorkflowOutput loads a workflow and its jobs into the display struct.
 // Shared by runGet and SummaryMarkdown.
-func fetchWorkflowOutput(ctx context.Context, client *apiclient.Client, id uuid.UUID) (workflowGetOutput, error) {
+func fetchWorkflowOutput(ctx context.Context, client *apiclient.Client, id uuid.UUID) (*apiclient.WorkflowV3, workflowGetOutput, error) {
 	wf, err := client.GetWorkflowV3(ctx, id)
 	if err != nil {
-		return workflowGetOutput{}, apiErr(err, id.String())
+		return nil, workflowGetOutput{}, apiErr(err, id.String())
 	}
 
 	jobs, err := client.GetWorkflowJobsV3(ctx, id)
 	if err != nil {
-		return workflowGetOutput{}, apiErr(err, id.String())
+		return nil, workflowGetOutput{}, apiErr(err, id.String())
 	}
 
 	out := workflowGetOutput{
@@ -202,7 +211,7 @@ func fetchWorkflowOutput(ctx context.Context, client *apiclient.Client, id uuid.
 	for _, j := range jobs {
 		out.Jobs = append(out.Jobs, jobOutputFrom(j))
 	}
-	return out, nil
+	return wf, out, nil
 }
 
 // SummaryMarkdown assembles the workflow summary as markdown, for the interactive
@@ -210,7 +219,7 @@ func fetchWorkflowOutput(ctx context.Context, client *apiclient.Client, id uuid.
 // callback). It mirrors runGet's non-JSON path but returns the markdown rather
 // than paging it, so the flow can page it in its own program.
 func SummaryMarkdown(ctx context.Context, client *apiclient.Client, id uuid.UUID) (string, error) {
-	out, err := fetchWorkflowOutput(ctx, client, id)
+	_, out, err := fetchWorkflowOutput(ctx, client, id)
 	if err != nil {
 		return "", err
 	}

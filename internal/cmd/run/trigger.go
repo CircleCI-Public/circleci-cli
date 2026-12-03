@@ -72,6 +72,7 @@ func newTriggerCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			cmdutil.SetHashedID(ctx, "run_id_hash", res.ID)
 			return run.PrintTriggered(ctx, res, jsonOut)
 		},
 	}
