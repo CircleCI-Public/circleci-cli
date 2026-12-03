@@ -231,6 +231,41 @@ func TestSend(t *testing.T) {
 			want: []string{`{"version":1,"attributes":{"r":"a"}}`},
 		},
 		{
+			name:  "uuid value",
+			env:   "socket",
+			calls: func(tel *telemetry.Telemetry) { tel.SetUUID("p", "7b20e4c0-0000-4000-8000-000000000001") },
+			want:  []string{`{"version":1,"attributes":{"p":"7b20e4c0-0000-4000-8000-000000000001"}}`},
+		},
+		{
+			name:  "uuid uppercase is sent as given",
+			env:   "socket",
+			calls: func(tel *telemetry.Telemetry) { tel.SetUUID("p", "7B20E4C0-0000-4000-8000-000000000001") },
+			want:  []string{`{"version":1,"attributes":{"p":"7B20E4C0-0000-4000-8000-000000000001"}}`},
+		},
+		{
+			name: "uuid not valid",
+			env:  "socket",
+			calls: func(tel *telemetry.Telemetry) {
+				tel.SetUUID("p", "gh/org/repo")
+				tel.SetUUID("p", "my-project")
+				tel.SetUUID("p", "")
+				tel.SetUUID("p", "7b20e4c0-0000-4000-8000-0000000000012")
+				tel.SetUUID("p", "{7b20e4c0-0000-4000-8000-000000000001}")
+				tel.SetUUID("p", "urn:uuid:7b20e4c0-0000-4000-8000-000000000001")
+				tel.SetUUID("p", "7b20e4c0000040008000000000000001")
+			},
+			want: []string{`{"version":1}`},
+		},
+		{
+			name: "uuid not valid keeps earlier value",
+			env:  "socket",
+			calls: func(tel *telemetry.Telemetry) {
+				tel.SetUUID("p", "7b20e4c0-0000-4000-8000-000000000001")
+				tel.SetUUID("p", "gh/org/repo")
+			},
+			want: []string{`{"version":1,"attributes":{"p":"7b20e4c0-0000-4000-8000-000000000001"}}`},
+		},
+		{
 			name: "nil receiver",
 			env:  "unset",
 			calls: func(*telemetry.Telemetry) {
@@ -238,6 +273,7 @@ func TestSend(t *testing.T) {
 				tel.SetInt("a", 1)
 				tel.SetBool("b", true)
 				tel.SetEnum("c", "x", "x")
+				tel.SetUUID("d", "7b20e4c0-0000-4000-8000-000000000001")
 				tel.Send()
 			},
 			want: nil,

@@ -38,7 +38,7 @@ type exportExt struct {
 type exportAttr struct {
 	ShortName string   `json:"short_name"`
 	Property  string   `json:"property"`
-	Type      string   `json:"type"` // "int", "enum" or "bool"
+	Type      string   `json:"type"` // "int", "enum", "bool" or "uuid"
 	Min       *int     `json:"min,omitempty"`
 	Max       *int     `json:"max,omitempty"`
 	Values    []string `json:"values,omitempty"`
@@ -70,6 +70,8 @@ func exportSpecs(list []extSpec) ([]byte, error) {
 				ea.Type, ea.Values = "enum", a.values
 			case kindBool:
 				ea.Type = "bool"
+			case kindUUID:
+				ea.Type = "uuid"
 			}
 			ext.Attributes = append(ext.Attributes, ea)
 		}

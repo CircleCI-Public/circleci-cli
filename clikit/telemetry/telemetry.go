@@ -49,6 +49,8 @@ const (
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 var (
 	once   sync.Once
 	shared *Telemetry
@@ -93,6 +95,16 @@ func (t *Telemetry) SetBool(name string, v bool) { t.set(name, v) }
 // earlier value.
 func (t *Telemetry) SetEnum(name, v string, allowed ...string) {
 	if !slices.Contains(allowed, v) {
+		return
+	}
+	t.set(name, v)
+}
+
+// SetUUID records v under name when v is a UUID in the form 8-4-4-4-12 hex
+// digits, in either case. Any other v is ignored. A later call with the same
+// name replaces the earlier value.
+func (t *Telemetry) SetUUID(name, v string) {
+	if !uuidPattern.MatchString(v) {
 		return
 	}
 	t.set(name, v)

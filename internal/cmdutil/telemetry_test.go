@@ -434,6 +434,12 @@ func TestRecordTelemetry(t *testing.T) {
 				cmdutil.SetHashedProp(ctx, "commit_sha_hash", "")
 				cmdutil.SetHashedID(ctx, "workflow_id_hash", uuid.Nil)
 				cmdutil.SetHashedID(ctx, "project_id_hash", id)
+				cmdutil.SetUUID(ctx, "ext_configoptimizer_project_id", "7B20E4C0-0000-4000-8000-000000000001")
+				cmdutil.SetUUID(ctx, "ext_configoptimizer_project_id", "gh/org/repo")
+				cmdutil.SetUUID(ctx, "not_a_uuid", "{7b20e4c0-0000-4000-8000-000000000001}")
+				cmdutil.SetUUID(ctx, "not_a_uuid", "urn:uuid:7b20e4c0-0000-4000-8000-000000000001")
+				cmdutil.SetUUID(ctx, "not_a_uuid", "7b20e4c0000040008000000000000001")
+				cmdutil.SetUUID(ctx, "not_a_uuid", "")
 				return nil
 			},
 		}
@@ -454,6 +460,7 @@ func TestRecordTelemetry(t *testing.T) {
 				"ext_configoptimizer_validation_outcome": "savings_confirmed",
 				"run_id_hash":                            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", // sha256("abc")
 				"project_id_hash":                        wantProjectHash,
+				"ext_configoptimizer_project_id":         "7b20e4c0-0000-4000-8000-000000000001",
 			},
 		}))
 	})
@@ -542,6 +549,7 @@ func TestRecordTelemetry(t *testing.T) {
 		cmdutil.SetInt(context.Background(), "count", 3)
 		cmdutil.SetBool(context.Background(), "flag", true)
 		cmdutil.SetEnum(context.Background(), "mode", "scan", "scan")
+		cmdutil.SetUUID(context.Background(), "project_id", "7b20e4c0-0000-4000-8000-000000000001")
 	})
 
 	// Props are recorded after the handler returns, so an outcome set before a
@@ -665,6 +673,7 @@ func TestTypedSettersDropCoreKeys(t *testing.T) {
 	cmdutil.SetInt(ctx, "exit_code", 99)
 	cmdutil.SetBool(ctx, "flags", true)
 	cmdutil.SetEnum(ctx, "command", "x", "x")
+	cmdutil.SetUUID(ctx, "command", "7b20e4c0-0000-4000-8000-000000000001")
 	cmdutil.SetInt(ctx, "error_code", 1)
 	cmdutil.SetInt(ctx, "app_name", 1)
 	cmdutil.SetInt(ctx, "ext_x", 1)

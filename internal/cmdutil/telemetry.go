@@ -27,6 +27,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -151,6 +152,22 @@ func SetEnum(ctx context.Context, key, value string, allowed ...string) {
 	}
 	if p := getTelemetryProps(ctx); p != nil {
 		p.set(key, value)
+	}
+}
+
+var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// SetUUID attaches a string property that must be a UUID in the form
+// 8-4-4-4-12 hex digits, in either case. It records the lowercase form. Any
+// other value records nothing. key must be a string literal at the call
+// site. A context without telemetry drops the value. A key that names a core
+// property is dropped.
+func SetUUID(ctx context.Context, key, value string) {
+	if reservedTelemetryKeys[key] || !uuidRE.MatchString(value) {
+		return
+	}
+	if p := getTelemetryProps(ctx); p != nil {
+		p.set(key, strings.ToLower(value))
 	}
 }
 
