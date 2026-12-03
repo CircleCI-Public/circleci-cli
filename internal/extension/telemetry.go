@@ -116,6 +116,8 @@ func record(ctx context.Context, version string, res extschema.Result) {
 					"not_enough_usage", "saving_too_small", "already_right_sized", "memory_bound",
 					"pipeline_not_priced", "unsupported_jobs", "class_mismatch", "previously_rejected")
 			})
+		case "ext_configoptimizer_project_id":
+			setString(a, func(v string) { cmdutil.SetUUID(ctx, "ext_configoptimizer_project_id", v) })
 		case "ext_configoptimizer_suggestions":
 			setInt(a, func(v int) { cmdutil.SetInt(ctx, "ext_configoptimizer_suggestions", v) })
 		case "ext_configoptimizer_validation_outcome":

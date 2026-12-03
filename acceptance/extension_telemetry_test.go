@@ -298,6 +298,32 @@ func TestExtensionTelemetry(t *testing.T) {
 			want:   map[string]any{"ext_configoptimizer_suggestions": float64(3)},
 		},
 		{
+			name: "project ID",
+			args: []string{
+				"telemetry", "send",
+				`{"version":1,"attributes":{"suggestions":3,"project_id":"7B20E4C0-0000-4000-8000-000000000001"}}`,
+			},
+			status: "accepted",
+			want: map[string]any{
+				"ext_configoptimizer_suggestions": float64(3),
+				"ext_configoptimizer_project_id":  "7b20e4c0-0000-4000-8000-000000000001",
+			},
+		},
+		{
+			name: "project ID that is a slug",
+			args: []string{
+				"telemetry", "send",
+				`{"version":1,"attributes":{"suggestions":3,"project_id":"gh/org/repo"}}`,
+			},
+			status: "partially_accepted",
+			want:   map[string]any{"ext_configoptimizer_suggestions": float64(3)},
+		},
+		{
+			name:   "project ID alone, not a UUID",
+			args:   []string{"telemetry", "send", `{"version":1,"attributes":{"project_id":"my-project"}}`},
+			status: "rejected",
+		},
+		{
 			name:   "malformed payload, cut object",
 			args:   []string{"telemetry", "send", `{"version":1,"attributes":` + " garbage]]"},
 			status: "read_failed",

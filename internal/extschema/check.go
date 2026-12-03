@@ -28,6 +28,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Attribute is an attribute that passed the check.
@@ -43,6 +44,8 @@ type Result struct {
 }
 
 var intRE = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
+
+var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func lookup(extension string) (extSpec, bool) {
 	for _, s := range specs {
@@ -129,6 +132,12 @@ func checkSpec(spec extSpec, version int, attributes map[string]json.RawMessage)
 // parse reads one attribute value and reports whether it is valid.
 func (a attrSpec) parse(raw json.RawMessage) (any, bool) {
 	switch a.kind {
+	case kindUUID:
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil || !uuidRE.MatchString(s) {
+			return nil, false
+		}
+		return strings.ToLower(s), true
 	case kindInt:
 		text := bytes.TrimSpace(raw)
 		if !intRE.Match(text) {

@@ -38,6 +38,12 @@
           "present": "optional; only when suggestions is 0"
         },
         {
+          "short_name": "project_id",
+          "property": "ext_configoptimizer_project_id",
+          "type": "uuid",
+          "present": "optional"
+        },
+        {
           "short_name": "suggestions",
           "property": "ext_configoptimizer_suggestions",
           "type": "int",

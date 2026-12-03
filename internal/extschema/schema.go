@@ -44,6 +44,7 @@ const (
 	kindInt attrKind = iota
 	kindEnum
 	kindBool
+	kindUUID
 )
 
 type attrSpec struct {
@@ -89,6 +90,10 @@ var specs = []extSpec{{
 				"pipeline_not_priced", "unsupported_jobs", "class_mismatch", "previously_rejected",
 			},
 			present: "optional; only when suggestions is 0",
+		},
+		{
+			short: "project_id", property: "ext_configoptimizer_project_id",
+			kind: kindUUID, present: "optional",
 		},
 		{short: "suggestions", property: "ext_configoptimizer_suggestions", kind: kindInt, max: 10000, present: "optional"},
 		{

@@ -259,6 +259,9 @@ func TestPropertyNamesMatchSchema(t *testing.T) {
 					doc = `"` + value + `"`
 				case "bool":
 					value, doc = "true", "true"
+				case "uuid":
+					value = "7b20e4c0-0000-4000-8000-000000000001"
+					doc = `"` + value + `"`
 				default:
 					t.Fatalf("unknown attribute type %q", a.Type)
 				}

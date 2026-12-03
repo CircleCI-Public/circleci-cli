@@ -4,6 +4,7 @@
     "jobs_analyzed",
     "jobs_with_suggestions",
     "no_suggestion_reason",
+    "project_id",
     "suggestions",
     "validation_outcome",
     "validation_pairs"

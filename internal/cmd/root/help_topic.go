@@ -288,8 +288,9 @@ var helpTopics = []helpTopic{
 
 			* %[1]sversion%[1]s is the integer 1. Any other value rejects the whole payload.
 			* %[1]sattributes%[1]s maps each short attribute name to its value.
-			* A value is a whole number, a boolean or one of the enum strings the schema lists for
-			  that attribute. A number must not be negative and must be within the schema bounds.
+			* A value is a whole number, a boolean, a UUID or one of the enum strings the schema lists for
+			  that attribute. A UUID is 8-4-4-4-12 hex digits in either case, and the CLI records it in
+			  lowercase. A number must not be negative and must be within the schema bounds.
 			  A value that fails its check is dropped.
 
 			## Limits
