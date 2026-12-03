@@ -191,7 +191,8 @@ func TestJobGet_UpgradeLink(t *testing.T) {
 }
 
 // TestRunGet_FailedContext_UpgradeLink links every blocked job in a failure
-// report to the plan page with one project lookup between them.
+// report to the plan page with one project lookup between them, and records
+// each reason the link was shown for.
 func TestRunGet_FailedContext_UpgradeLink(t *testing.T) {
 	fake := fakes.NewCircleCI(t)
 	fake.AddRunV3(fcRunID, runTestProjectID, fakeRunV3(fcRunID, runTestProjectID, "ended", "failed", "main", "abc1234def5678"))
@@ -218,6 +219,8 @@ func TestRunGet_FailedContext_UpgradeLink(t *testing.T) {
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary: binaryPath, Args: []string{"run", "get", fcRunID, "--failure-report"},
 		Env: env.Environ(), WorkDir: t.TempDir(),
@@ -234,4 +237,8 @@ func TestRunGet_FailedContext_UpgradeLink(t *testing.T) {
 		}
 	}
 	assert.Check(t, cmp.Equal(lookups, 1), "one project lookup for both blocked jobs")
+
+	props := awaitCommandProps(t, segment)
+	assert.Check(t, cmp.Equal(props["upgrade_link"], "free-plan-no-credits-available,resource-class-not-in-plan"),
+		"telemetry records both reasons the link was shown for")
 }

@@ -25,6 +25,7 @@ package cmdutil
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -88,8 +89,21 @@ func AddUpgradeLinks(ctx context.Context, client *apiclient.Client, projectID uu
 		e.URL = page + "?utm_source=circleci-cli&utm_medium=" + medium +
 			"&utm_campaign=plan-blocked-job&utm_content=" + url.QueryEscape(e.Type)
 	}
-	// Counts how often the link is shown, by the reason it was shown for.
-	SetTelemetryProp(ctx, "upgrade_link", fix[0].Type)
+	// Counts how often the link is shown, by the reasons it was shown for: a
+	// report with both kinds of block records both.
+	SetTelemetryProp(ctx, "upgrade_link", upgradeReasons(fix))
+}
+
+// upgradeReasons is the distinct error types in fix, sorted and comma-joined.
+func upgradeReasons(fix []*apiclient.JobError) string {
+	var types []string
+	for _, e := range fix {
+		if !slices.Contains(types, e.Type) {
+			types = append(types, e.Type)
+		}
+	}
+	slices.Sort(types)
+	return strings.Join(types, ",")
 }
 
 func hasLink(message string) bool {
