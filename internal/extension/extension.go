@@ -97,7 +97,7 @@ func (ext *Unmanaged) Run(ctx context.Context, client *apiclient.Client, args []
 
 		if err != nil {
 			if cmd.ProcessState != nil {
-				return &ErrExited{Code: cmd.ProcessState.ExitCode()}
+				return &ErrExited{Name: ext.Name, Code: cmd.ProcessState.ExitCode()}
 			}
 
 			return err

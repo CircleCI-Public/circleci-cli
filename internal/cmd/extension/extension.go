@@ -224,6 +224,14 @@ func newManagedCmd(ext extension.Manifest) *cobra.Command {
 	return cmd
 }
 
+// exitedError is what a command returns when an extension exits non-zero
+func exitedError(exitErr *extension.ErrExited) error {
+	if cliErr := exitErr.CLIError(); cliErr != nil {
+		return cliErr
+	}
+	return exitErr
+}
+
 func runExtension(ctx context.Context, ext extension.Manifest, extArgs []string) error {
 	// Some extensions do not need a CCI account, load the client and suppress
 	// any errors; extensions are expected to handle any missing vars.
@@ -237,7 +245,7 @@ func runExtension(ctx context.Context, ext extension.Manifest, extArgs []string)
 	err := ext.Run(ctx, client, extArgs)
 	if err != nil {
 		if exitErr, ok := errors.AsType[*extension.ErrExited](err); ok {
-			return exitErr
+			return exitedError(exitErr)
 		}
 
 		return clierrors.New(
@@ -370,7 +378,7 @@ func newUnmanagedCmd(ext extension.Unmanaged) *cobra.Command {
 			err := ext.Run(ctx, client, extArgs)
 			if err != nil {
 				if exitErr, ok := errors.AsType[*extension.ErrExited](err); ok {
-					return exitErr
+					return exitedError(exitErr)
 				}
 
 				return clierrors.New(
