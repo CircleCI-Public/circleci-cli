@@ -26,6 +26,7 @@ import (
 	"fmt"
 
 	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
+	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 )
 
 // ErrInvalidName is returned when the extension name contains invalid characters.
@@ -100,6 +101,8 @@ func (e *ErrExtensionBinaryNotFound) Error() string {
 // non-zero status code. The caller should exit with Code rather than printing
 // an error message — the extension is responsible for its own error output.
 type ErrExited struct {
+	// Name is the extension that exited
+	Name string
 	Code int
 }
 
@@ -115,6 +118,20 @@ func (e *ErrExited) ExitStatus() int {
 		return e.Code
 	}
 	return clierrors.ExitGeneralError
+}
+
+// CLIError renders the exit as an error that suggests reporting feedback,
+// or returns nil when there is nothing to report: the extension was killed
+// by a signal, was interrupted (130), or is unnamed. The extension prints
+// its own error, so the message only says that it exited.
+func (e *ErrExited) CLIError() *clierrors.CLIError {
+	if e.Name == "" || e.Code <= 0 || e.Code == 130 {
+		return nil
+	}
+	return clierrors.New(e.ErrorCode(), "Extension failed",
+		fmt.Sprintf("The %s extension exited with code %d.", e.Name, e.Code)).
+		WithSuggestions(cmdutil.ExtensionFeedbackSuggestion(e.Name)).
+		WithExitCode(e.ExitStatus())
 }
 
 // ErrorCode is the code telemetry records for an extension that exited non-zero.

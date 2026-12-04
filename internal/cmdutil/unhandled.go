@@ -25,6 +25,7 @@ package cmdutil
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -34,6 +35,12 @@ import (
 // FeedbackSuggestion points at `circleci feedback` from errors that look like a
 // CircleCI-side fault.
 const FeedbackSuggestion = `If this looks like a CircleCI problem, report it: circleci feedback "<what you ran and what went wrong>"`
+
+// ExtensionFeedbackSuggestion points at `circleci feedback` from an extension
+// that exited non-zero. --tool carries the extension name.
+func ExtensionFeedbackSuggestion(name string) string {
+	return fmt.Sprintf(`If this looks like a problem with the %[1]s extension, report it: circleci feedback --tool %[1]q "<what you ran and what went wrong>"`, name)
+}
 
 // UnhandledError marks a non-CLIError returned from a command's RunE. Cobra's
 // argument and flag errors never pass through RunE, so they are never marked.

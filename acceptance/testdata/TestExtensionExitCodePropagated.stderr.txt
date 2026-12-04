@@ -1,0 +1,4 @@
+error: The testextension extension exited with code 123.
+
+Suggestions:
+  • If this looks like a problem with the testextension extension, report it: circleci feedback --tool "testextension" "<what you ran and what went wrong>"
