@@ -271,7 +271,7 @@ var helpTopics = []helpTopic{
 			When telemetry is on and the CLI has a registered schema for the extension, the CLI opens a
 			Unix socket and puts its path in the %[1]sCIRCLE_TELEMETRY_SOCKET%[1]s environment variable. The
 			extension connects to that socket, writes one JSON payload and closes the connection. The
-			CLI reads the payload after the extension exits and adds the attributes it accepts to the
+			CLI reads the payload while the extension runs and adds the attributes it accepts to the
 			event.
 
 			When the variable is not set, the extension reports nothing and must still work. It is not
@@ -298,8 +298,10 @@ var helpTopics = []helpTopic{
 			* At most 20 attributes. This counts every attribute in the payload, including unknown names.
 			* At most 8 KB for the whole payload.
 			* An attribute name matches %[1]s^[a-z][a-z0-9_]{0,31}$%[1]s.
-			* The CLI waits for the payload for a short time after the extension exits: 1 second at
-			  most. An extension that keeps the connection open, or sends nothing, does not hold up the CLI.
+			* The CLI reads the payload while the extension runs, and waits at most 1 second after the
+			  extension exits for the read to finish. An extension that keeps the connection open, or
+			  sends nothing, does not hold up the CLI.
+			* The CLI closes the connection when the payload passes 8 KB, so a later write fails.
 
 			A payload over a limit is dropped as a whole. The CLI never changes its output or its exit
 			code because of a payload.
@@ -337,7 +339,9 @@ var helpTopics = []helpTopic{
 
 			The event also carries %[1]sextension_version%[1]s, the installed version of the extension. The
 			CLI sends it only when it is a valid semantic version with three numbers, such as %[1]s1.2.3%[1]s or
-			%[1]s1.2.3-rc.1%[1]s, and omits it otherwise.
+			%[1]s1.2.3-rc.1%[1]s, and omits it otherwise. The event carries %[1]sextension_help%[1]s set to true
+			when the extension arguments contain %[1]s--help%[1]s or %[1]s-h%[1]s, or start with %[1]shelp%[1]s. A run that is
+			not a help request does not set it.
 		`, "`"),
 	},
 	{

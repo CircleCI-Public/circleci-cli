@@ -233,6 +233,9 @@ func runExtension(ctx context.Context, ext extension.Manifest, extArgs []string)
 	if sub := ext.Ref.SubcommandPath(extArgs); sub != "" {
 		cmdutil.SetTelemetryProp(ctx, "extension_subcommand", sub)
 	}
+	if extension.IsHelp(extArgs) {
+		cmdutil.SetBool(ctx, "extension_help", true)
+	}
 
 	err := ext.Run(ctx, client, extArgs)
 	if err != nil {

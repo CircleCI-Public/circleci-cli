@@ -220,17 +220,21 @@ func TestAcceptedProperties(t *testing.T) {
 
 // schemaDoc is the part of the exported schema these tests read.
 type schemaDoc struct {
-	Extensions []struct {
-		Name       string `json:"name"`
-		Version    int    `json:"version"`
-		Attributes []struct {
-			ShortName string   `json:"short_name"`
-			Property  string   `json:"property"`
-			Type      string   `json:"type"`
-			Max       int      `json:"max"`
-			Values    []string `json:"values"`
-		} `json:"attributes"`
-	} `json:"extensions"`
+	Extensions []schemaExtension `json:"extensions"`
+}
+
+type schemaExtension struct {
+	Name       string            `json:"name"`
+	Version    int               `json:"version"`
+	Attributes []schemaAttribute `json:"attributes"`
+}
+
+type schemaAttribute struct {
+	ShortName string   `json:"short_name"`
+	Property  string   `json:"property"`
+	Type      string   `json:"type"`
+	Max       int      `json:"max"`
+	Values    []string `json:"values"`
 }
 
 func exportedSchema(t *testing.T) schemaDoc {
@@ -249,38 +253,39 @@ func exportedSchema(t *testing.T) schemaDoc {
 func TestPropertyNamesMatchSchema(t *testing.T) {
 	for _, ext := range exportedSchema(t).Extensions {
 		for _, a := range ext.Attributes {
+			switch a.Type {
+			case "enum":
+				for _, v := range a.Values {
+					t.Run(ext.Name+"/"+a.ShortName+"/"+v, func(t *testing.T) { checkEnum(t, ext, a, v) })
+				}
+				continue
+			case "int", "bool", "uuid":
+			default:
+				t.Fatalf("unknown attribute type %q", a.Type)
+			}
 			t.Run(ext.Name+"/"+a.ShortName, func(t *testing.T) {
-				var value, doc string
+				value, doc := "true", "true"
 				switch a.Type {
 				case "int":
 					value, doc = "0", "0"
-				case "enum":
-					value = a.Values[0]
-					doc = `"` + value + `"`
-				case "bool":
-					value, doc = "true", "true"
 				case "uuid":
 					value = "7b20e4c0-0000-4000-8000-000000000001"
 					doc = `"` + value + `"`
-				default:
-					t.Fatalf("unknown attribute type %q", a.Type)
 				}
 				payload := `{"` + a.ShortName + `":` + doc + `}`
-				if a.ShortName == "no_suggestion_reason" {
-					// The schema keeps a reason only beside zero suggestions.
-					payload = `{"suggestions":0,"` + a.ShortName + `":` + doc + `}`
-				}
-
 				res := extschema.Check(ext.Name, ext.Version, attrs(t, payload))
 				assert.Assert(t, cmp.Equal(res.Status, extschema.Accepted), "payload %s", payload)
 				got := recordedProps(t, func(ctx context.Context) { record(ctx, "1.2.3", res) })
 
 				v, ok := got[a.Property]
 				assert.Check(t, ok, "no property %q set; got %v", a.Property, got)
-				if a.Type == "int" {
+				switch a.Type {
+				case "int":
 					assert.Check(t, cmp.Equal(v, 0))
-				} else {
+				case "uuid":
 					assert.Check(t, cmp.Equal(v, value))
+				default:
+					assert.Check(t, cmp.Equal(v, true))
 				}
 			})
 		}
@@ -293,4 +298,24 @@ func TestSchemaPropertiesUseExtPrefix(t *testing.T) {
 			assert.Check(t, strings.HasPrefix(a.Property, "ext_"), "%s: property %q", ext.Name, a.Property)
 		}
 	}
+}
+
+// checkEnum records one allowed value of an enum attribute and expects the
+// helper to keep it.
+func checkEnum(t *testing.T, ext schemaExtension, a schemaAttribute, value string) {
+	t.Helper()
+	doc := `"` + value + `"`
+	payload := `{"` + a.ShortName + `":` + doc + `}`
+	if a.ShortName == "no_suggestion_reason" {
+		// The schema keeps a reason only beside zero suggestions.
+		payload = `{"suggestions":0,"` + a.ShortName + `":` + doc + `}`
+	}
+
+	res := extschema.Check(ext.Name, ext.Version, attrs(t, payload))
+	assert.Assert(t, cmp.Equal(res.Status, extschema.Accepted), "payload %s", payload)
+	got := recordedProps(t, func(ctx context.Context) { record(ctx, "1.2.3", res) })
+
+	v, ok := got[a.Property]
+	assert.Check(t, ok, "no property %q set; got %v", a.Property, got)
+	assert.Check(t, cmp.Equal(v, value))
 }

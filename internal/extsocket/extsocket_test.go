@@ -39,6 +39,7 @@ import (
 
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
+	"gotest.tools/v3/poll"
 )
 
 // shortDeadline sets the Collect deadline for one test and restores it.
@@ -59,14 +60,20 @@ func setTempDir(t *testing.T, dir string) {
 	t.Setenv("TMPDIR", dir)
 }
 
+// initialTempDir is os.TempDir at package initialisation, before any test
+// calls setTempDir.
+var initialTempDir = os.TempDir()
+
 // shortTempDir returns a new directory with a short path. t.TempDir, and the
 // macOS temporary directory, are too long for the socket path to fit under
-// maxSocketPath.
+// maxSocketPath. On Windows it creates the directory under initialTempDir, not
+// the current TMP: a call made after setTempDir would otherwise nest inside the
+// earlier short directory and push the socket path past maxSocketPath.
 func shortTempDir(t *testing.T) string {
 	t.Helper()
-	base := ""
-	if runtime.GOOS != "windows" {
-		base = "/tmp"
+	base := "/tmp"
+	if runtime.GOOS == "windows" {
+		base = initialTempDir
 	}
 	dir, err := os.MkdirTemp(base, "t")
 	assert.NilError(t, err)
@@ -444,6 +451,43 @@ func TestListener_Close(t *testing.T) {
 	t.Run("second Close", func(t *testing.T) {
 		err := l.Close()
 		assert.Check(t, cmp.ErrorIs(err, nil))
+	})
+
+	t.Run("closed while waiting for a client", func(t *testing.T) {
+		l := newListener(t)
+		dir := filepath.Dir(l.Path())
+
+		err := l.Close()
+
+		assert.Check(t, cmp.ErrorIs(err, nil))
+		_, err = os.Stat(dir)
+		assert.Check(t, cmp.ErrorIs(err, os.ErrNotExist), "directory still exists after Close")
+		_, err = l.Collect(context.Background())
+		assert.Check(t, cmp.ErrorIs(err, ErrNoConnection))
+	})
+
+	t.Run("closed while reading", func(t *testing.T) {
+		l := newListener(t)
+		dir := filepath.Dir(l.Path())
+		conn, err := net.Dial("unix", l.Path())
+		assert.NilError(t, err)
+		t.Cleanup(func() { _ = conn.Close() })
+		_, err = conn.Write([]byte(`{"version":1,"attrib`))
+		assert.NilError(t, err)
+
+		err = l.Close()
+
+		assert.Check(t, cmp.ErrorIs(err, nil))
+		_, err = os.Stat(dir)
+		assert.Check(t, cmp.ErrorIs(err, os.ErrNotExist), "directory still exists after Close")
+		// The CLI closed its end, so a client write fails. The first write can
+		// still land in the buffer, so write until one fails.
+		poll.WaitOn(t, func(poll.LogT) poll.Result {
+			if _, err := conn.Write([]byte("x")); err != nil {
+				return poll.Success()
+			}
+			return poll.Continue("write still succeeds")
+		})
 	})
 }
 

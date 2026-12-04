@@ -87,7 +87,7 @@ var specs = []extSpec{{
 			short: "no_suggestion_reason", property: "ext_configoptimizer_no_suggestion_reason", kind: kindEnum,
 			values: []string{
 				"not_enough_usage", "saving_too_small", "already_right_sized", "memory_bound",
-				"pipeline_not_priced", "unsupported_jobs", "class_mismatch", "previously_rejected",
+				"pipeline_not_priced", "unsupported_jobs", "class_mismatch", "previously_rejected", "usage_unavailable",
 			},
 			present: "optional; only when suggestions is 0",
 		},

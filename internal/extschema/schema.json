@@ -33,7 +33,8 @@
             "pipeline_not_priced",
             "unsupported_jobs",
             "class_mismatch",
-            "previously_rejected"
+            "previously_rejected",
+            "usage_unavailable"
           ],
           "present": "optional; only when suggestions is 0"
         },
