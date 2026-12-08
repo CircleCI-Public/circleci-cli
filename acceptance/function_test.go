@@ -260,6 +260,60 @@ func TestFunctionGetOutputs(t *testing.T) {
 	})
 }
 
+func TestFunctionGetCommands(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	const name = "github.com/circleci-functions/setup-node"
+	const version = "v0.6.0"
+	fake.AddFunction(name, "Install Node.js.", version)
+	fake.AddFunctionVersion(name, version, map[string]any{
+		"name":    "setup-node",
+		"version": version,
+		"default": "install",
+		"commands": map[string]any{
+			"install": map[string]any{
+				"flags": []any{map[string]any{"name": "node-version", "type": "string"}},
+			},
+			"install-packages": map[string]any{
+				"description": "Install the project's dependencies.",
+				"flags": []any{
+					map[string]any{"name": "cache", "type": "bool", "default": true, "description": "Use the job cache."},
+				},
+			},
+		},
+	})
+
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+
+	t.Run("Each command other than the default is listed with its step and arguments", func(t *testing.T) {
+		result := runFunction(t, env, "get", "setup-node")
+		assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
+		assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
+	})
+
+	t.Run("The commands are in the JSON", func(t *testing.T) {
+		result := runFunction(t, env, "get", "setup-node", "--json")
+		assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
+
+		var out struct {
+			Flags    []map[string]any `json:"flags"`
+			Commands []map[string]any `json:"commands"`
+		}
+		err := json.Unmarshal([]byte(result.Stdout), &out)
+		assert.NilError(t, err)
+		assert.Check(t, cmp.DeepEqual(out.Flags, []map[string]any{{"name": "node-version", "type": "string"}}))
+		assert.Check(t, cmp.DeepEqual(out.Commands, []map[string]any{{
+			"name":        "install-packages",
+			"description": "Install the project's dependencies.",
+			"step":        "- setup-node/install-packages",
+			"flags": []any{
+				map[string]any{"name": "cache", "type": "bool", "default": "true", "description": "Use the job cache."},
+			},
+		}}))
+	})
+}
+
 // TestFunctionGetColorRendering drives the command through a PTY, where color is
 // on and glamour renders the markdown. It guards PIE-292: without escaping a
 // <placeholder> was dropped as an HTML tag and the underscores in snake_case
@@ -330,8 +384,9 @@ func TestFunctionGet_JSON(t *testing.T) {
 					"description": "Use the job cache.\nTurn off for hermetic builds.",
 				},
 			},
-			"outputs": []any{},
-			"example": setupGoExample,
+			"outputs":  []any{},
+			"commands": []any{},
+			"example":  setupGoExample,
 		}))
 	})
 
@@ -350,6 +405,7 @@ func TestFunctionGet_JSON(t *testing.T) {
 			"versions":       []any{setupGoLatest, "v0.9.0"},
 			"flags":          []any{},
 			"outputs":        []any{},
+			"commands":       []any{},
 		}))
 	})
 }

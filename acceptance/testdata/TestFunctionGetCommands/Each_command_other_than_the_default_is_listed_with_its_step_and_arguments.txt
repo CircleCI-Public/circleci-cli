@@ -1,0 +1,30 @@
+# github.com/circleci-functions/setup-node
+
+Install Node.js.
+
+**Version:** v0.6.0
+**Latest:** v0.6.0
+
+## Arguments
+| Argument     | Type   | Default | Description |
+| ------------ | ------ | ------- | ----------- |
+| node-version | string |         |             |
+
+## Commands
+
+### install-packages
+
+Install the project's dependencies.
+
+```yaml
+- setup-node/install-packages
+```
+
+| Argument | Type | Default | Description        |
+| -------- | ---- | ------- | ------------------ |
+| cache    | bool | true    | Use the job cache. |
+
+## Published versions
+| Version |
+| ------- |
+| v0.6.0  |

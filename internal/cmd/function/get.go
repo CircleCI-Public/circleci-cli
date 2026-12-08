@@ -39,15 +39,16 @@ import (
 )
 
 type getEntry struct {
-	ID            uuid.UUID         `json:"id"`
-	Name          string            `json:"name"`
-	Description   string            `json:"description,omitempty"`
-	Version       string            `json:"version"`
-	LatestVersion string            `json:"latest_version"`
-	Versions      []string          `json:"versions"`
-	Flags         []function.Flag   `json:"flags"`
-	Outputs       []function.Output `json:"outputs"`
-	Example       string            `json:"example,omitempty"`
+	ID            uuid.UUID          `json:"id"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description,omitempty"`
+	Version       string             `json:"version"`
+	LatestVersion string             `json:"latest_version"`
+	Versions      []string           `json:"versions"`
+	Flags         []function.Flag    `json:"flags"`
+	Outputs       []function.Output  `json:"outputs"`
+	Commands      []function.Command `json:"commands"`
+	Example       string             `json:"example,omitempty"`
 }
 
 func newGetCmd() *cobra.Command {
@@ -66,7 +67,7 @@ func newGetCmd() *cobra.Command {
 			A bare name resolves against %[1]sgithub.com/circleci-functions%[1]s.
 
 			JSON fields: id, name, description, version, latest_version,
-			versions, flags, outputs, example.
+			versions, flags, outputs, commands, example.
 		`, "`"),
 		Example: heredoc.Doc(`
 			# Show a function at its latest version
@@ -162,6 +163,7 @@ func runGet(ctx context.Context, client *apiclient.Client, arg, version string, 
 		Versions:      versions,
 		Flags:         flags,
 		Outputs:       outputs,
+		Commands:      function.Commands(descriptor.Content, function.AliasFor(fn.Name)),
 		Example:       example,
 	}
 
@@ -185,11 +187,21 @@ func printFunction(ctx context.Context, e getEntry) {
 	md += fmt.Sprintf("**Version:** %s\n**Latest:** %s\n", e.Version, e.LatestVersion)
 
 	if len(e.Flags) > 0 {
-		table := mdtable.New("Argument", "Type", "Default", "Description")
-		for _, f := range e.Flags {
-			table.Row(tableCell(f.Name, escape), tableCell(f.Type, escape), tableCell(f.Default, escape), tableCell(f.Description, escape))
+		md += "\n## Arguments\n" + flagTable(e.Flags, escape)
+	}
+
+	if len(e.Commands) > 0 {
+		md += "\n## Commands\n"
+		for _, c := range e.Commands {
+			md += fmt.Sprintf("\n### %s\n\n", maybeEscape(c.Name, escape))
+			if c.Description != "" {
+				md += maybeEscape(c.Description, escape) + "\n\n"
+			}
+			md += "```yaml\n" + c.Step + "\n```\n"
+			if len(c.Flags) > 0 {
+				md += "\n" + flagTable(c.Flags, escape)
+			}
 		}
-		md += "\n## Arguments\n" + table.Render()
 	}
 
 	if len(e.Outputs) > 0 {
@@ -213,6 +225,14 @@ func printFunction(ctx context.Context, e getEntry) {
 	}
 
 	iostream.PrintMarkdown(ctx, md)
+}
+
+func flagTable(flags []function.Flag, escape bool) string {
+	table := mdtable.New("Argument", "Type", "Default", "Description")
+	for _, f := range flags {
+		table.Row(tableCell(f.Name, escape), tableCell(f.Type, escape), tableCell(f.Default, escape), tableCell(f.Description, escape))
+	}
+	return table.Render()
 }
 
 func secretCell(secret bool) string {
