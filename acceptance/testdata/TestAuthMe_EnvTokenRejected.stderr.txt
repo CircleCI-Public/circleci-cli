@@ -1,0 +1,8 @@
+error: CircleCI rejected the API token in the CIRCLE_TOKEN environment variable. CIRCLE_TOKEN takes precedence over the token saved by 'circleci auth login', so logging in again does not change which token is sent.
+
+Suggestions:
+  • Check whether the token in CIRCLE_TOKEN has expired or been revoked
+  • To use your saved login instead, remove CIRCLE_TOKEN from your environment (e.g. unset CIRCLE_TOKEN)
+  • Or set CIRCLE_TOKEN to a valid personal API token
+
+Reference: https://app.circleci.com/settings/user/tokens

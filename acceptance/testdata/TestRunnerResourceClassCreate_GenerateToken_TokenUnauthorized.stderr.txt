@@ -3,12 +3,12 @@ If you already agreed to Runner Terms in a signed Order, the Runner Terms in the
 If you did not already agree to Runner Terms through a signed Order and do not agree to the Runner Terms in the web address above, please do not install or use Runner.
 
 error: Resource class "my-org/new-runner" was created, but generating its token failed.
-The API token was rejected by CircleCI.
+CircleCI rejected the API token in the CIRCLE_TOKEN environment variable. CIRCLE_TOKEN takes precedence over the token saved by 'circleci auth login', so logging in again does not change which token is sent.
 
 Suggestions:
   • Create the token separately: circleci runner token create my-org/new-runner --nickname default
-  • Run: circleci auth login
-  • Or set the CIRCLE_TOKEN environment variable
-  • See: circleci help getting-started
+  • Check whether the token in CIRCLE_TOKEN has expired or been revoked
+  • To use your saved login instead, remove CIRCLE_TOKEN from your environment (e.g. unset CIRCLE_TOKEN)
+  • Or set CIRCLE_TOKEN to a valid personal API token
 
-Reference: https://app.circleci.com/settings/user/oauth-clients
+Reference: https://app.circleci.com/settings/user/tokens

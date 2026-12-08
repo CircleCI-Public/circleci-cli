@@ -1,0 +1,8 @@
+Scanning repository...
+Fetching the config prompt...
+error: This CircleCI host requires an API token to generate config.
+
+Suggestions:
+  • Run: circleci auth login
+  • Or set the CIRCLE_TOKEN environment variable
+  • Or write a starter config without the server: circleci config generate --template

@@ -76,6 +76,10 @@ const DefaultTheme = "auto"
 // regardless of the stored config preference.
 var noTelemetryEnvVars = []string{"CIRCLE_NO_TELEMETRY", "NO_ANALYTICS", "DO_NOT_TRACK", "CI"}
 
+// tokenEnvVars supply the API token, in precedence order; CIRCLE_CLI_TOKEN is
+// the legacy alias.
+var tokenEnvVars = []string{"CIRCLE_TOKEN", "CIRCLE_CLI_TOKEN"}
+
 // ActiveTelemetryOverrides returns the names of environment variables that are
 // currently set and override the stored telemetry preference.
 func ActiveTelemetryOverrides() []string {
@@ -486,14 +490,22 @@ func (c *Config) EffectiveExtensionHost() string {
 	return DefaultExtensionHost
 }
 
-// EffectiveToken returns the token from the config, falling back to the
-// CIRCLE_TOKEN environment variable (with CIRCLE_CLI_TOKEN as a legacy alias).
-func (c *Config) EffectiveToken() string {
-	if t := os.Getenv("CIRCLE_TOKEN"); t != "" {
-		return t
+// EnvToken returns the first set variable in tokenEnvVars and its value, or
+// two empty strings when none is set.
+func EnvToken() (name, value string) {
+	for _, name := range tokenEnvVars {
+		if value := os.Getenv(name); value != "" {
+			return name, value
+		}
 	}
-	if t := os.Getenv("CIRCLE_CLI_TOKEN"); t != "" {
-		return t
+	return "", ""
+}
+
+// EffectiveToken returns the token, checked in priority order:
+// EnvToken → stored token.
+func (c *Config) EffectiveToken() string {
+	if _, value := EnvToken(); value != "" {
+		return value
 	}
 	return c.state.Token
 }

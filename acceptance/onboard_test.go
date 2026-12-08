@@ -38,6 +38,7 @@ import (
 	"gotest.tools/v3/golden"
 	"gotest.tools/v3/poll"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
 	"github.com/CircleCI-Public/circleci-cli/internal/telemetry"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
@@ -222,6 +223,22 @@ func TestOnboard_SignupFlag_AlreadyAuthenticated(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
+}
+
+func TestOnboard_SignupFlag_EnvTokenRejected(t *testing.T) {
+	dir := t.TempDir()
+
+	_, env := onboardAuthenticatedEnv(t, "testuser")
+	env.Token = "expired-token"
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"onboard", "--signup"},
+		Env:     env.Environ(),
+		WorkDir: dir,
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
 func TestOnboard_SignupFlag_NotInGitRepo(t *testing.T) {

@@ -34,6 +34,7 @@ import (
 	"gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/golden"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakes"
@@ -100,6 +101,18 @@ func TestConfigGenerate_PromptJSON(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
 	assert.Check(t, cmp.Equal(result.Stderr, ""))
+}
+
+func TestConfigGenerate_PromptHostRequiresToken(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	fake.NoAnonymous()
+	dir := t.TempDir()
+	copyFixture(t, "testdata/config-generate/dotnet", dir)
+
+	result := runConfigGeneratePrompt(t, fake, dir)
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
 // TestConfigGenerate_PromptExistingConfig asks for an improvement prompt and

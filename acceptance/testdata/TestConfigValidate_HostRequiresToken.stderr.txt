@@ -1,0 +1,5 @@
+error: This CircleCI host requires an API token to validate config.
+
+Suggestions:
+  • Run: circleci auth login
+  • Or set the CIRCLE_TOKEN environment variable

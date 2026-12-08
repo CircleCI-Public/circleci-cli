@@ -105,6 +105,11 @@ func run() int {
 				WithSuggestions("Upgrade to the latest version: https://circleci.com/docs/local-cli/").
 				WithExitCode(clierrors.ExitAPIError)
 		}
+		// A 401 that no command mapped means the token was rejected — say which one,
+		// since an env token silently overrides the saved login.
+		if httpcl.HasStatusCode(err, http.StatusUnauthorized) {
+			err = cmdutil.AuthFailedErr()
+		}
 		// Converted only after the rewrites above, which need the original error.
 		if u, ok := errors.AsType[*cmdutil.UnhandledError](err); ok {
 			err = u.CLIError()

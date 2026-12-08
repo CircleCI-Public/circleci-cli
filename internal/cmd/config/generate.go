@@ -25,6 +25,7 @@ package cmdconfig
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -36,6 +37,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/configgen"
 	"github.com/CircleCI-Public/circleci-cli/internal/configprompt"
+	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
 	"github.com/CircleCI-Public/circleci-cli/internal/reposcan"
 )
 
@@ -137,8 +139,12 @@ func runGeneratePrompt(ctx context.Context, dir string, jsonOut bool) error {
 	prompt, err := client.ConfigPrompt(ctx, configprompt.NewRequest(dir, result))
 	sp.Stop()
 	if err != nil {
+		templateHint := "Or write a starter config without the server: circleci config generate --template"
+		if !client.Authenticated() && httpcl.HasStatusCode(err, http.StatusUnauthorized) {
+			return cmdutil.TokenRequiredErr("generate config").WithSuggestions(templateHint)
+		}
 		return cmdutil.APIErr(err, "config prompt", "config.prompt_not_found", "The %s is not available on this CircleCI host.").
-			WithSuggestions("Or write a starter config without the server: circleci config generate --template")
+			WithSuggestions(templateHint)
 	}
 
 	if jsonOut {

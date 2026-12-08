@@ -37,6 +37,7 @@ import (
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakes"
@@ -157,9 +158,88 @@ func TestAuthLogin_NoAgentOnlyPrintsURL(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 0))
 	assert.Check(t, cmp.Contains(result.Stderr, "Open this URL in your browser to continue"))
 	assert.Check(t, cmp.Contains(result.Stderr, "Logged in as testuser"))
+	assert.Check(t, !strings.Contains(result.Stderr, "is set in your environment"),
+		"no env-token warning without CIRCLE_TOKEN set")
 
 	_, err := os.Stat(openedPath)
 	assert.Check(t, os.IsNotExist(err), "no browser may be opened without an agent driving the CLI")
+}
+
+// Without the warning, a CIRCLE_TOKEN silently overrides the token login just saved.
+func TestAuthLogin_WarnsWhenEnvTokenShadowsLogin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("cli/browser opens the browser via a Windows syscall, so it cannot be shadowed on PATH")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	t.Cleanup(cancel)
+
+	fake := fakes.NewCircleCI(t)
+	fake.SetMe(fakes.User{
+		ID:    "e4a72497-7c55-400d-a72d-dadc4b92255d",
+		Name:  "Test User",
+		Login: "testuser",
+	})
+
+	binDir := installFakeBrowserOpener(t, filepath.Join(t.TempDir(), "opened.txt"))
+
+	env := testenv.New(t)
+	env.Token = "stale-env-token"
+	env.CircleCIURL = fake.URL()
+	env.Extra["CIRCLE_LOGIN_TIMEOUT"] = "20s"
+
+	cbErr := make(chan error, 1)
+	go func() { cbErr <- completeOAuthCallback(ctx, fake) }()
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"auth", "login"},
+		Env:     withPathPrefix(env.Environ(), binDir),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.NilError(t, <-cbErr)
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 0))
+	assert.Check(t, cmp.Contains(result.Stderr, "Logged in as testuser"))
+	assert.Check(t, cmp.Contains(result.Stderr,
+		"CIRCLE_TOKEN is set in your environment and takes precedence over the token just saved"))
+}
+
+// Login probes with the issued token, never CIRCLE_TOKEN, so its error must not name it.
+func TestAuthLogin_IssuedTokenRejected(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("cli/browser opens the browser via a Windows syscall, so it cannot be shadowed on PATH")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	t.Cleanup(cancel)
+
+	fake := fakes.NewCircleCI(t)
+	fake.RejectMintedTokens()
+
+	binDir := installFakeBrowserOpener(t, filepath.Join(t.TempDir(), "opened.txt"))
+
+	env := testenv.New(t)
+	env.Token = "stale-env-token"
+	env.CircleCIURL = fake.URL()
+	env.Extra["CIRCLE_LOGIN_TIMEOUT"] = "20s"
+
+	cbErr := make(chan error, 1)
+	go func() { cbErr <- completeOAuthCallback(ctx, fake) }()
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"auth", "login"},
+		Env:     withPathPrefix(env.Environ(), binDir),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.NilError(t, <-cbErr)
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, cmp.Contains(result.Stderr, "CircleCI rejected the token it just issued, so it was not saved."))
+	assert.Check(t, !strings.Contains(result.Stderr, "CIRCLE_TOKEN"), "the env token was never sent")
 }
 
 // installFakeBrowserOpener shadows the platform's browser opener on PATH with a

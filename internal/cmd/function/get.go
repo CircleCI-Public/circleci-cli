@@ -110,7 +110,7 @@ func runGet(ctx context.Context, client *apiclient.Client, arg, version string, 
 	fn, err := client.GetFunctionByName(ctx, name, function.IsBuild(version))
 	if err != nil {
 		sp.Stop()
-		return apiErr(err, name)
+		return apiErr(client, err, name)
 	}
 
 	wanted := version
@@ -136,7 +136,7 @@ func runGet(ctx context.Context, client *apiclient.Client, arg, version string, 
 	descriptor, err := client.GetFunctionVersion(ctx, ref.ID)
 	sp.Stop()
 	if err != nil {
-		return versionErr(err, name, ref.Version)
+		return versionErr(client, err, name, ref.Version)
 	}
 
 	description := fn.Description
