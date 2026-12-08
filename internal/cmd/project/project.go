@@ -37,8 +37,6 @@ func NewProjectCmd() *cobra.Command {
 		GroupID: "management",
 		Short:   "List, follow and configure CircleCI projects",
 		Long: heredoc.Doc(`
-			List, follow, and manage settings for CircleCI projects.
-
 			A project corresponds to a version-control repository connected to CircleCI.
 			Environment variables are also reachable as the top-level alias
 			'circleci envvar'.
@@ -53,6 +51,7 @@ func NewProjectCmd() *cobra.Command {
 	cmdutil.AddGroup(cmd, "Targeted commands",
 		NewGetCmd(),
 		newFollowCmd(),
+		newUnfollowCmd(),
 		newLinkCmd(),
 	)
 	cmdutil.AddGroup(cmd, "Subcommands",

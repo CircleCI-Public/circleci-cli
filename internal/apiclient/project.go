@@ -133,6 +133,19 @@ func (c *Client) FollowProject(ctx context.Context, vcsType, org, repo string) e
 	return err
 }
 
+// UnfollowProject unfollows a project identified by its VCS type, org, and repo.
+// It drops only the caller's subscription; the project keeps building.
+func (c *Client) UnfollowProject(ctx context.Context, vcsType, org, repo string) error {
+	var resp struct {
+		Following bool `json:"following"`
+	}
+	_, err := c.main.Call(ctx, httpcl.NewRequest(http.MethodPost, "/api/v1.1/project/%s/%s/%s/unfollow",
+		httpcl.RouteParams(vcsType, org, repo),
+		httpcl.JSONDecoder(&resp),
+	))
+	return err
+}
+
 // ListEnvVars returns the environment variables for a project.
 // Values are masked in the response.
 func (c *Client) ListEnvVars(ctx context.Context, projectSlug string) ([]EnvVar, error) {

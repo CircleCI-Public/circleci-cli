@@ -14,11 +14,12 @@ List, follow and configure CircleCI projects
 
 ## Targeted Commands
 
-| Command  | Description                              |
-| -------- | ---------------------------------------- |
-| `follow` | Follow a project                         |
-| `get`    | Show project details                     |
-| `link`   | Bind this checkout to a CircleCI project |
+| Command    | Description                              |
+| ---------- | ---------------------------------------- |
+| `follow`   | Follow a project                         |
+| `get`      | Show project details                     |
+| `link`     | Bind this checkout to a CircleCI project |
+| `unfollow` | Unfollow a project                       |
 
 ## Subcommands
 
@@ -34,8 +35,6 @@ List, follow and configure CircleCI projects
 Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
 
 ## Details
-
-List, follow, and manage settings for CircleCI projects.
 
 A project corresponds to a version-control repository connected to CircleCI.
 Environment variables are also reachable as the top-level alias
