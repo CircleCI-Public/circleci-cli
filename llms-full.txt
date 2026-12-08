@@ -470,7 +470,7 @@ Show a function's published versions and the arguments one accepts.
 A bare name resolves against `github.com/circleci-functions`.
 
 JSON fields: id, name, description, version, latest_version,
-versions, flags, example.
+versions, flags, outputs, commands, example.
 
 | Flag               | Description                                                                       |
 | ------------------ | --------------------------------------------------------------------------------- |
@@ -3917,8 +3917,6 @@ to discover tests recursively in every subdirectory.
 
 List, follow and configure CircleCI projects
 
-List, follow, and manage settings for CircleCI projects.
-
 A project corresponds to a version-control repository connected to CircleCI.
 Environment variables are also reachable as the top-level alias
 'circleci envvar'.
@@ -4501,6 +4499,30 @@ JSON fields: id, created_at, event_name, event_preset, config_ref, checkout_ref,
   `circleci project trigger update a1b2c3d4-... --cron "0 17 * * 5" --attribution-actor system`
 - Only build tag pushes, and output the result as JSON: 
   `circleci project trigger update a1b2c3d4-... --event-preset only-tags --json`
+
+#### `circleci project unfollow [flags]`
+
+Unfollow a project
+
+Stop following a CircleCI project, so it no longer appears in your
+dashboard and you stop receiving its status updates.
+
+Unfollowing affects only you: the project keeps building for everyone
+else. Unfollowing a project you do not follow is a no-op.
+
+| Flag               | Description                                             |
+| ------------------ | ------------------------------------------------------- |
+| `--project string` | Project slug (e.g. gh/org/repo); defaults to git remote |
+
+
+**Examples:**
+
+- Unfollow the project for the current git repository: 
+  `circleci project unfollow`
+- Unfollow a specific project: 
+  `circleci project unfollow --project gh/myorg/myrepo`
+- Unfollow a Bitbucket project: 
+  `circleci project unfollow --project bb/myorg/myrepo`
 
 ### `circleci runner <command>`
 
