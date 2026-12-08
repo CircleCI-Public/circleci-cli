@@ -107,6 +107,57 @@ func TestFlags(t *testing.T) {
 	}
 }
 
+func TestCommands(t *testing.T) {
+	t.Run("Every command but the default is listed, as a step keyed by alias", func(t *testing.T) {
+		cmds := function.Commands(map[string]any{
+			"default": "install",
+			"commands": map[string]any{
+				"install": map[string]any{
+					"flags": []any{map[string]any{"name": "node-version", "type": "string"}},
+				},
+				"install-packages": map[string]any{
+					"description": "Install the project's dependencies.",
+					"flags":       []any{map[string]any{"name": "cache", "type": "bool", "default": true}},
+				},
+				"cache": map[string]any{},
+			},
+		}, "node")
+		assert.Check(t, cmp.DeepEqual(cmds, []function.Command{
+			{Name: "cache", Step: "- node/cache", Flags: []function.Flag{}},
+			{
+				Name:        "install-packages",
+				Description: "Install the project's dependencies.",
+				Step:        "- node/install-packages",
+				Flags:       []function.Flag{{Name: "cache", Type: "bool", Default: "true"}},
+			},
+		}))
+	})
+
+	t.Run("With no default every command is listed", func(t *testing.T) {
+		cmds := function.Commands(map[string]any{
+			"commands": map[string]any{"install-chrome": map[string]any{}, "start-xvfb": map[string]any{}},
+		}, "browser-tools")
+		assert.Check(t, cmp.DeepEqual(cmds, []function.Command{
+			{Name: "install-chrome", Step: "- browser-tools/install-chrome", Flags: []function.Flag{}},
+			{Name: "start-xvfb", Step: "- browser-tools/start-xvfb", Flags: []function.Flag{}},
+		}))
+	})
+
+	for what, content := range map[string]map[string]any{
+		"nil content":        nil,
+		"no commands key":    {"name": "setup-go"},
+		"commands is a list": {"commands": []any{"install"}},
+		"command not a map":  {"commands": map[string]any{"install": "nope"}},
+		"only a default":     {"default": "install", "commands": map[string]any{"install": map[string]any{}}},
+	} {
+		t.Run("An empty list for "+what, func(t *testing.T) {
+			cmds := function.Commands(content, "fn")
+			assert.Check(t, cmds != nil)
+			assert.Check(t, cmp.Len(cmds, 0))
+		})
+	}
+}
+
 func TestOutputs(t *testing.T) {
 	t.Run("A published descriptor yields its outputs", func(t *testing.T) {
 		outputs := function.Outputs(map[string]any{

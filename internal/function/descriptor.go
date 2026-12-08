@@ -24,6 +24,8 @@ package function
 
 import (
 	"bytes"
+	"maps"
+	"slices"
 	"strconv"
 
 	"gopkg.in/yaml.v3"
@@ -35,6 +37,15 @@ type Flag struct {
 	Type        string `json:"type,omitempty"`
 	Default     string `json:"default,omitempty"`
 	Description string `json:"description,omitempty"`
+}
+
+// Command is a command other than the default, run by a step named
+// <alias>/<name>.
+type Command struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Step        string `json:"step"`
+	Flags       []Flag `json:"flags"`
 }
 
 // Output is a value a function sets for the steps after it to read, read out
@@ -57,6 +68,31 @@ func Flags(content map[string]any) []Flag {
 		flags = append(flags, nodeFlags(node)...)
 	}
 	return flags
+}
+
+// Commands reads the commands a function publishes besides its default, whose
+// arguments Flags already returns.
+func Commands(content map[string]any, alias string) []Command {
+	def, _ := content["default"].(string)
+	cmds, _ := content["commands"].(map[string]any)
+	out := []Command{}
+	for _, name := range slices.Sorted(maps.Keys(cmds)) {
+		node, ok := cmds[name].(map[string]any)
+		if !ok || name == def {
+			continue
+		}
+		flags := Flags(node)
+		if flags == nil {
+			flags = []Flag{}
+		}
+		out = append(out, Command{
+			Name:        name,
+			Description: str(node, "description"),
+			Step:        "- " + alias + "/" + name,
+			Flags:       flags,
+		})
+	}
+	return out
 }
 
 // Outputs reads the outputs a function sets, which every command of the
