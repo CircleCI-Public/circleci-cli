@@ -134,6 +134,7 @@ type CircleCI struct {
 	followedProjects    []FollowedProject      // projects for GET /api/v1.1/projects
 	followedSlugs       map[string]bool        // vcs+org+repo → true (for follow idempotency)
 	followProjectStatus int                    // HTTP status for POST .../follow (0 → 200 OK)
+	unfollowStatus      int                    // HTTP status for POST .../unfollow (0 → 200 OK)
 	envVars             map[string][]EnvVar    // project slug → env vars
 	deletedEnvVars      map[string]bool        // "slug/name" → deleted
 	projectInfos        map[string]ProjectInfo // project slug → project info response
@@ -430,6 +431,7 @@ func NewCircleCI(t *testing.T, tokens ...string) *CircleCI {
 	// project slug, so we match three separate path segments rather than {slug}.
 	r.Get("/api/v1.1/projects", f.handleListProjects)
 	r.Post("/api/v1.1/project/{vcs}/{org}/{repo}/follow", f.handleFollowProject)
+	r.Post("/api/v1.1/project/{vcs}/{org}/{repo}/unfollow", f.handleUnfollowProject)
 	r.Post("/api/v2/organization", f.handleCreateOrg)
 	r.Post("/api/v2/organization/{vcs}/{org}/project", f.handleCreateProject)
 	r.Get("/api/v3/users", f.handleGetMe)
@@ -3236,6 +3238,14 @@ func (f *CircleCI) SetFollowProjectStatus(status int) {
 	f.followProjectStatus = status
 }
 
+// SetUnfollowProjectStatus makes POST /api/v1.1/project/{vcs}/{org}/{repo}/unfollow
+// answer status instead of unfollowing the project. Pass 0 to restore the default.
+func (f *CircleCI) SetUnfollowProjectStatus(status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unfollowStatus = status
+}
+
 // followedProjectEntity renders a stored FollowedProject as its v1.1 object.
 func followedProjectEntity(p FollowedProject) map[string]any {
 	return map[string]any{
@@ -3338,6 +3348,36 @@ func (f *CircleCI) handleFollowProject(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 
 	render.JSON(w, r, map[string]any{"following": true})
+}
+
+func (f *CircleCI) handleUnfollowProject(w http.ResponseWriter, r *http.Request) {
+	vcs := chi.URLParam(r, "vcs")
+	org := chi.URLParam(r, "org")
+	repo := chi.URLParam(r, "repo")
+	slug := vcs + "/" + org + "/" + repo
+
+	f.mu.RLock()
+	status := f.unfollowStatus
+	f.mu.RUnlock()
+	if status != 0 {
+		render.Status(r, status)
+		render.JSON(w, r, map[string]any{"message": "unfollow not permitted"})
+		return
+	}
+
+	// Unfollowing a project that is not followed succeeds, mirroring follow.
+	f.mu.Lock()
+	delete(f.followedSlugs, slug)
+	kept := f.followedProjects[:0]
+	for _, p := range f.followedProjects {
+		if p.Slug != slug {
+			kept = append(kept, p)
+		}
+	}
+	f.followedProjects = kept
+	f.mu.Unlock()
+
+	render.JSON(w, r, map[string]any{"following": false})
 }
 
 func (f *CircleCI) handleCreateOrg(w http.ResponseWriter, r *http.Request) {

@@ -11,3 +11,4 @@ Available commands:
   open
   setting
   trigger
+  unfollow

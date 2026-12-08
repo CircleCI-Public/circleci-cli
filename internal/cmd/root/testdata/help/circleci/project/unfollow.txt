@@ -1,0 +1,31 @@
+Unfollow a project
+
+## Usage
+
+`circleci project unfollow [flags]`
+
+## Flags
+
+| Flag               | Description                                             |
+| ------------------ | ------------------------------------------------------- |
+| `--project string` | Project slug (e.g. gh/org/repo); defaults to git remote |
+
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+
+## Examples
+
+- Unfollow the project for the current git repository: 
+  `circleci project unfollow`
+- Unfollow a specific project: 
+  `circleci project unfollow --project gh/myorg/myrepo`
+- Unfollow a Bitbucket project: 
+  `circleci project unfollow --project bb/myorg/myrepo`
+
+## Details
+
+Stop following a CircleCI project, so it no longer appears in your
+dashboard and you stop receiving its status updates.
+
+Unfollowing affects only you: the project keeps building for everyone
+else. Unfollowing a project you do not follow is a no-op.
+
