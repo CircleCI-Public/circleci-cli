@@ -7,7 +7,7 @@ require (
 	charm.land/bubbletea/v2 v2.1.1
 	charm.land/glamour/v2 v2.0.1
 	charm.land/lipgloss/v2 v2.1.1
-	github.com/CircleCI-Public/chunk-cli v0.7.226-0.20261207173101-77d4fddd5561
+	github.com/CircleCI-Public/chunk-cli v0.7.226
 	github.com/CircleCI-Public/circle-policy-agent v0.0.779
 	github.com/CircleCI-Public/circleci-cli/clikit v0.0.0
 	github.com/MakeNowJust/heredoc v1.0.0
