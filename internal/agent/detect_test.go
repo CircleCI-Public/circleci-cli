@@ -106,6 +106,11 @@ func TestDetect(t *testing.T) {
 			wantAgent: "opencode",
 		},
 		{
+			name:      "CURSOR_AGENT",
+			env:       map[string]string{"CURSOR_AGENT": "1"},
+			wantAgent: "cursor",
+		},
+		{
 			name:      "CLAUDECODE",
 			env:       map[string]string{"CLAUDECODE": "1"},
 			wantAgent: "claude-code",
@@ -141,6 +146,11 @@ func TestDetect(t *testing.T) {
 			wantAgent: "mcp/gemini-cli",
 		},
 		{
+			name:      "CIRCLE_MCP with CURSOR_AGENT produces mcp/cursor",
+			env:       map[string]string{"CIRCLE_MCP": "1", "CURSOR_AGENT": "1"},
+			wantAgent: "mcp/cursor",
+		},
+		{
 			name:      "AI_AGENT takes priority over CIRCLE_MCP composite",
 			env:       map[string]string{"CIRCLE_MCP": "1", "CLAUDECODE": "1", "AI_AGENT": "custom"},
 			wantAgent: "custom",
@@ -152,7 +162,7 @@ func TestDetect(t *testing.T) {
 	allDetectionVars := []string{
 		"AI_AGENT", "AGENT", "CIRCLE_MCP",
 		"CODEX_SANDBOX", "CODEX_CI", "CODEX_THREAD_ID",
-		"GEMINI_CLI", "COPILOT_CLI", "OPENCODE", "CLAUDECODE",
+		"GEMINI_CLI", "COPILOT_CLI", "OPENCODE", "CURSOR_AGENT", "CLAUDECODE",
 	}
 
 	for _, tt := range tests {
