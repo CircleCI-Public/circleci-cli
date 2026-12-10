@@ -214,7 +214,19 @@ The implementation lives in `internal/update` (business logic) and is wired in
 - **Never blocks.** The check runs in a background goroutine started in the root
   `PersistentPreRunE`; the result is drained in `PersistentPostRunE`, which
   cobra runs only when the command succeeded — so the notice always follows all
-  output and never lands on top of an error.
+  output and never lands on top of an error. Help that renders without those
+  hooks (bare `circleci`, any `--help`, help topics) runs the check itself, and
+  the notice prints at most once (`updateNotice` in `internal/cmd/root/root.go`).
+  `--version` and the unknown-command suggestion print no notice.
+- **The drain cancels the network, not the cache.** A command that finishes
+  before the check reaches `state.yml` still gets the notice from it
+  (`stateTimeout` in `internal/update`).
+- **Fast commands can miss it on an empty cache.** The drain cancels a fetch
+  still in flight, and a cancelled fetch writes no state. A command that
+  finishes before the endpoint answers (instant help, `setting list`) shows no
+  notice until some command outlives the fetch or `circleci version --json`
+  fills the cache. This is deliberate: no command ever waits on the network to
+  print a notice.
 - **stderr, after output.** stdout stays clean for pipelines. Both stdout *and*
   stderr must be TTYs, so any pipe or redirect on either stream silences it.
 - **Own endpoint, cached twice.** The version comes from
@@ -222,12 +234,14 @@ The implementation lives in `internal/update` (business logic) and is wired in
   one-method `update.Source` seam. A `state.yml` under `$XDG_STATE_HOME` caches
   the result for 24h (matched to the ~daily release cadence) so we hit the
   network at most once per window.
-- **Blanket 6h delay.** A release stays quiet for 6h after publication so the
-  package managers have time to catch up. No channel detection. The value is
-  kept well under our ~daily release cadence — a delay at or above the cadence
-  would leave the newest release perpetually inside the window and nobody would
-  ever be nagged — and matches the observed ~1-6h bot-moderated propagation of
-  homebrew-core and winget-pkgs.
+- **6h delay, only when one or two behind.** A release stays quiet for 6h after
+  publication so the package managers have time to catch up. No channel
+  detection. The value is kept well under our ~daily release cadence — a delay
+  at or above the cadence would leave the newest release perpetually inside the
+  window and nobody would ever be nagged — and matches the observed ~1-6h
+  bot-moderated propagation of homebrew-core and winget-pkgs. A user three or
+  more versions behind sees the notice right away, since an older release is
+  already in their package manager (`skipDelayBehind`, `versionsBehind`).
 - **Off when it can't help.** Disabled for `version == "dev"`, in CI, for agents
   and MCP, and via `CIRCLE_NO_UPDATE_CHECK` or `circleci setting set update-check
   off`. No token is needed: the endpoint serves anonymous requests.

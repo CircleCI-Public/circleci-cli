@@ -59,7 +59,8 @@ const (
 	ForceEnv = "__CIRCLE_UPDATE_FORCE"
 
 	// notifyDelay is how long after publication a release stays quiet, giving the
-	// package managers time to catch up. One value, every channel.
+	// package managers time to catch up. One value, every channel. Users far
+	// enough behind skip it; see skipDelayBehind.
 	//
 	// Kept well under our (roughly daily) release cadence: a delay at or above
 	// the cadence would leave the newest release perpetually inside the window,
@@ -71,6 +72,14 @@ const (
 	// the accepted cost of not detecting channels (install.sh and direct-archive
 	// users can fetch the latest immediately regardless).
 	notifyDelay = 6 * time.Hour
+
+	// skipDelayBehind is how far behind a user must be to skip notifyDelay: they
+	// can upgrade to an older release their package manager already has, unless
+	// three releases landed within notifyDelay, which hasn't happened since v1.1.0.
+	skipDelayBehind = 3
+
+	// farBehind is what versionsBehind reports across a major version bump.
+	farBehind = 1000
 
 	// CacheWindow is how often we are willing to hit the network. Matched to our
 	// ~daily release cadence so the version we advertise never lags reality by
@@ -84,6 +93,13 @@ const (
 	// rather than hold the command; the background notifier has no such limit
 	// because Finish cancels it instead.
 	latestTimeout = 3 * time.Second
+
+	// stateTimeout bounds each read or write of the local state file. Those run
+	// on a context Finish cannot cancel, so a command that finishes before the
+	// check reaches the cache still gets the notice; the bound stops a held lock
+	// from stalling the command instead. An uncontended read takes well under a
+	// millisecond; a contended one can time out and miss the notice.
+	stateTimeout = 50 * time.Millisecond
 )
 
 // ReleaseInfo is the newest stable release the source reported.
@@ -169,7 +185,8 @@ func Check(ctx context.Context, src Source, statePath, currentVersion string) (*
 		"current", currentVersion,
 		"published_at", release.PublishedAt,
 		"newer", IsNewer(release.Version, currentVersion),
-		"within_delay", !release.PublishedAt.IsZero() && time.Since(release.PublishedAt) < notifyDelay,
+		"behind", versionsBehind(release.Version, currentVersion),
+		"within_delay", withinDelay(release),
 		"notify", result != nil,
 	)
 	return result, nil
@@ -201,7 +218,9 @@ func latestRelease(ctx context.Context, src Source, statePath string) (ReleaseIn
 	// that should ever block a command or print an error, so any failure is
 	// debug-logged and swallowed (this is the deliberate divergence from config,
 	// which returns the lock error to its caller).
-	st, err := config.LoadState(ctx, statePath)
+	stateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stateTimeout)
+	st, err := config.LoadState(stateCtx, statePath)
+	cancel()
 	if err != nil {
 		iostream.DebugContext(ctx, "update check: could not load state", "err", err)
 		return ReleaseInfo{}, false
@@ -220,7 +239,9 @@ func latestRelease(ctx context.Context, src Source, statePath string) (ReleaseIn
 			return ReleaseInfo{}, false
 		}
 
-		werr := config.SaveState(ctx, statePath, func(s *config.State) error {
+		stateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stateTimeout)
+		defer cancel()
+		werr := config.SaveState(stateCtx, statePath, func(s *config.State) error {
 			s.SetCheckedForUpdateAt(time.Now())
 			if info != nil {
 				s.SetLatestRelease(config.Release{Version: info.Version, PublishedAt: info.PublishedAt})
@@ -254,14 +275,38 @@ func evaluate(release ReleaseInfo, currentVersion string) *ReleaseInfo {
 	if !IsNewer(release.Version, currentVersion) {
 		return nil
 	}
-	// Blanket delay: stay quiet until the package managers have had time to catch
-	// up. published_at is always present on a 200, so the IsZero guard is only a
-	// fail-open against a malformed response.
-	if !release.PublishedAt.IsZero() && time.Since(release.PublishedAt) < notifyDelay {
+	// Far enough behind, an older release is already in the package managers.
+	if withinDelay(release) && versionsBehind(release.Version, currentVersion) < skipDelayBehind {
 		return nil
 	}
 	r := release
 	return &r
+}
+
+// withinDelay fails open on a zero PublishedAt, which only a malformed response produces.
+func withinDelay(release ReleaseInfo) bool {
+	return !release.PublishedAt.IsZero() && time.Since(release.PublishedAt) < notifyDelay
+}
+
+// versionsBehind counts from version numbers because the endpoint reports only
+// the newest release. Releases are minor bumps by default, so an interleaved
+// patch release can only make it undercount, which keeps the delay; an
+// unparseable version reports 0 for the same reason.
+func versionsBehind(latest, current string) int {
+	lv, lerr := goversion.NewVersion(latest)
+	cv, cerr := goversion.NewVersion(normalizeBuildVersion(current))
+	if lerr != nil || cerr != nil || !lv.GreaterThan(cv) {
+		return 0
+	}
+	l, c := lv.Segments(), cv.Segments()
+	switch {
+	case l[0] != c[0]:
+		return farBehind
+	case l[1] != c[1]:
+		return l[1] - c[1]
+	default:
+		return l[2] - c[2]
+	}
 }
 
 // gitDescribeRE matches a git-describe --long version like "1.2.3-14-gabcdef0":
