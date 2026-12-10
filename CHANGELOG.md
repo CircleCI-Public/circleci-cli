@@ -6,6 +6,15 @@ is added by its release PR (see [RELEASE.md](RELEASE.md)) and becomes its GitHub
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.0] - 2026-12-10
+
+### What's Changed
+* TEST-240 - Suggest feedback on extension errors by @morganmahan in https://github.com/CircleCI-Public/circleci-cli/pull/2051
+* Explain CIRCLE_TOKEN precedence when authentication fails (AEX-216) by @joel-thompson in https://github.com/CircleCI-Public/circleci-cli/pull/2055
+
+
+**Full Changelog**: https://github.com/CircleCI-Public/circleci-cli/compare/v1.23.0...v1.24.0
+
 ## [1.23.0] - 2026-12-04
 
 ### What's Changed
