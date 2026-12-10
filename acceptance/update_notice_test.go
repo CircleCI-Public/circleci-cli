@@ -45,7 +45,7 @@ const updateNoticeText = "A new version of circleci is available: 1.2.0 → 1.3.
 	"https://github.com/CircleCI-Public/circleci-cli/releases/tag/v1.3.0"
 
 // setupUpdateFake registers a fake serving a 1.3.0 release published 48h ago
-// (past the 24h notify delay) and a test env with a token pointed at it.
+// (past the notify delay) and a test env with a token pointed at it.
 func setupUpdateFake(t *testing.T) (*fakes.CircleCI, *testenv.TestEnv) {
 	t.Helper()
 	fake := fakes.NewCircleCI(t)
@@ -60,12 +60,7 @@ func setupUpdateFake(t *testing.T) (*fakes.CircleCI, *testenv.TestEnv) {
 
 func runSettingList(t *testing.T, env *testenv.TestEnv, args ...string) binary.CLIResult {
 	t.Helper()
-	return binary.RunCLI(t, binary.RunOpts{
-		Binary:  binaryPath,
-		Args:    append([]string{"setting", "list"}, args...),
-		Env:     env.Environ(),
-		WorkDir: t.TempDir(),
-	})
+	return runUpdateCLI(t, env, append([]string{"setting", "list"}, args...)...)
 }
 
 func TestUpdateNotice_AppearsOnStderrNotStdout(t *testing.T) {
@@ -197,6 +192,155 @@ func TestUpdateNotice_NamesUpgradeCommand(t *testing.T) {
 
 			assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
 			assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+		})
+	}
+}
+
+func runUpdateCLI(t *testing.T, env *testenv.TestEnv, args ...string) binary.CLIResult {
+	t.Helper()
+	return binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    args,
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+}
+
+// TestUpdateNotice_OnHelp covers help rendered without the pre/post-run hooks.
+func TestUpdateNotice_OnHelp(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		args   []string
+		stdout string
+	}{
+		{
+			name:   "no args",
+			args:   []string{},
+			stdout: "Usage",
+		},
+		{
+			name:   "root --help",
+			args:   []string{"--help"},
+			stdout: "Usage",
+		},
+		{
+			name:   "group --help",
+			args:   []string{"run", "--help"},
+			stdout: "Usage",
+		},
+		{
+			name:   "group without RunE",
+			args:   []string{"run"},
+			stdout: "Usage",
+		},
+		{
+			name:   "topic --help",
+			args:   []string{"environment", "--help"},
+			stdout: "Environment",
+		},
+		{
+			name:   "bare topic",
+			args:   []string{"environment"},
+			stdout: "Environment",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, env := setupUpdateFake(t)
+
+			result := runUpdateCLI(t, env, tt.args...)
+
+			assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+			assert.Check(t, cmp.Contains(result.Stdout, tt.stdout))
+			assert.Check(t, !strings.Contains(result.Stdout, "A new version of circleci"))
+			assert.Check(t, cmp.Contains(result.Stderr, updateNoticeText))
+			assert.Check(t, cmp.Equal(strings.Count(result.Stderr, "A new version of circleci"), 1),
+				"stderr: %s", result.Stderr)
+		})
+	}
+}
+
+// TestUpdateNotice_OnceOnHelpFromRunE covers help rendered from inside a RunE,
+// where the post-run already prints the notice.
+func TestUpdateNotice_OnceOnHelpFromRunE(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		args   []string
+		stdout string
+	}{
+		{
+			name:   "group with GroupRunE",
+			args:   []string{"pipeline"},
+			stdout: "Usage",
+		},
+		{
+			name:   "help <command>",
+			args:   []string{"help", "run"},
+			stdout: "Usage",
+		},
+		{
+			name:   "help <topic>",
+			args:   []string{"help", "environment"},
+			stdout: "Environment",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, env := setupUpdateFake(t)
+
+			result := runUpdateCLI(t, env, tt.args...)
+
+			assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+			assert.Check(t, cmp.Contains(result.Stdout, tt.stdout))
+			assert.Check(t, cmp.Equal(strings.Count(result.Stderr, "A new version of circleci"), 1),
+				"stderr: %s", result.Stderr)
+		})
+	}
+}
+
+// TestUpdateNotice_AbsentOnNonHelpOutput covers what the help func prints instead of help.
+func TestUpdateNotice_AbsentOnNonHelpOutput(t *testing.T) {
+	for name, args := range map[string][]string{
+		"--version": {"--version"},
+		// Only a group with no RunE sends a mistyped subcommand to the help func.
+		"mistyped subcommand": {"run", "lst"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, env := setupUpdateFake(t)
+
+			result := runUpdateCLI(t, env, args...)
+
+			assert.Check(t, !strings.Contains(result.Stderr, "A new version of circleci"),
+				"stderr: %s", result.Stderr)
+		})
+	}
+}
+
+func TestUpdateNotice_DelaySkippedWhenFarBehind(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		current string
+		notify  bool
+	}{
+		{
+			name:    "three behind",
+			current: "1.2.0",
+			notify:  true,
+		},
+		{
+			name:    "two behind",
+			current: "1.3.0",
+			notify:  false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake, env := setupUpdateFake(t)
+			fake.SetLatestRelease("circleci-cli", "1.5.0", time.Now().Add(-time.Hour))
+			env.Extra["__CIRCLE_UPDATE_FORCE"] = tt.current
+
+			result := runSettingList(t, env)
+
+			assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+			assert.Check(t, cmp.Equal(strings.Contains(result.Stderr, "A new version of circleci"), tt.notify),
+				"stderr: %s", result.Stderr)
 		})
 	}
 }
