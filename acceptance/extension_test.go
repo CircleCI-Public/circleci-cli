@@ -34,6 +34,7 @@ import (
 	"gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/golden"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/extension"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
@@ -211,6 +212,25 @@ func TestExtensionInstall_DownloadFailed(t *testing.T) {
 		WorkDir: t.TempDir(),
 	})
 	assert.Check(t, cmp.Equal(result.ExitCode, 4))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+}
+
+func TestExtensionInstall_RegistryUnauthorized(t *testing.T) {
+	f := fakes.NewExtensionRegistry(t)
+	f.Unauthorized()
+	env := testenv.New(t)
+	env.Token = testToken
+	env.ExtensionRegistryURL = f.URL()
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"extension", "install", "testextension"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitGeneralError))
+	assert.Check(t, !strings.Contains(result.Stderr, "CIRCLE_TOKEN"), "the registry is sent no token")
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 

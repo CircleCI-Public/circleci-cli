@@ -109,13 +109,7 @@ func newProcessCmd() *cobra.Command {
 				// without credentials, so the generic "token was rejected" wording
 				// APIErr uses for an authenticated 401 would be wrong here.
 				if !client.Authenticated() && httpcl.HasStatusCode(err, http.StatusUnauthorized) {
-					return clierrors.New("auth.token_missing", "Authentication required",
-						"This CircleCI host requires an API token to process config.").
-						WithSuggestions(
-							"Run: circleci auth login",
-							"Or set the CIRCLE_TOKEN environment variable",
-						).
-						WithExitCode(clierrors.ExitAuthError)
+					return cmdutil.TokenRequiredErr("process config")
 				}
 				return configAPIErr(err)
 			}

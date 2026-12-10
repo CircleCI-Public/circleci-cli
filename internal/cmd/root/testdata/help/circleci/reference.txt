@@ -5046,7 +5046,8 @@ exchanged for an access token via POST /oauth/token.
 
 The token is saved to the system keyring (or to the YAML config
 when --insecure-storage is set) and used automatically by all
-subsequent CLI commands.
+subsequent CLI commands. If CIRCLE_TOKEN is set, it takes
+precedence over the saved token.
 
 | Flag           | Description                                          |
 | -------------- | ---------------------------------------------------- |

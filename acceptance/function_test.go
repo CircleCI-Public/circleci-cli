@@ -34,6 +34,7 @@ import (
 	"gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/golden"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakes"
@@ -187,6 +188,30 @@ func TestFunctionListAPIUnavailable(t *testing.T) {
 	// catalogue, and must not be blamed on the user's network.
 	assert.Check(t, cmp.Contains(result.Stderr, "Could not list published functions."))
 	assert.Check(t, cmp.Contains(result.Stderr, "CIRCLE_HOST"))
+}
+
+func TestFunctionList_HostRequiresToken(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	fake.NoAnonymous()
+	env := testenv.New(t)
+	env.CircleCIURL = fake.URL()
+
+	result := runFunction(t, env, "list")
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+}
+
+func TestFunctionGet_HostRequiresToken(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	fake.NoAnonymous()
+	env := testenv.New(t)
+	env.CircleCIURL = fake.URL()
+
+	result := runFunction(t, env, "get", setupGoName)
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
 func TestFunctionListEmpty(t *testing.T) {

@@ -107,6 +107,9 @@ func runList(ctx context.Context, client *apiclient.Client, includePseudo, jsonO
 	functions, err := client.ListFunctions(ctx, includePseudo)
 	sp.Stop()
 	if err != nil {
+		if anonymousUnauthorized(client, err) {
+			return cmdutil.TokenRequiredErr("list functions")
+		}
 		return cmdutil.APIErr(err, "published functions",
 			"function.list_failed", "Could not list %s.",
 			"Confirm CIRCLE_HOST points at a CircleCI installation with functions enabled")

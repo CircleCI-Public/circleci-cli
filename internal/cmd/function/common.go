@@ -25,24 +25,35 @@ package cmdfunction
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/function"
+	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
 )
 
 // apiErr maps a discovery API failure onto a structured error. A name the API
 // does not list comes back as an empty collection rather than a 404, so the
 // sentinel is checked before the shared HTTP mapping.
-func apiErr(err error, subject string) error {
+func apiErr(client *apiclient.Client, err error, subject string) error {
 	if errors.Is(err, apiclient.ErrFunctionNotFound) {
 		return notFoundErr(subject)
+	}
+	if anonymousUnauthorized(client, err) {
+		return cmdutil.TokenRequiredErr("look up functions")
 	}
 	return cmdutil.APIErr(err, subject,
 		"function.not_found", "No published function found for %q.",
 		"Run 'circleci function list' to see published functions")
+}
+
+// anonymousUnauthorized reports a 401 to a client that sent no token, so there
+// is no token to call rejected.
+func anonymousUnauthorized(client *apiclient.Client, err error) bool {
+	return !client.Authenticated() && httpcl.HasStatusCode(err, http.StatusUnauthorized)
 }
 
 func notFoundErr(name string) error {
@@ -54,7 +65,10 @@ func notFoundErr(name string) error {
 
 // versionErr maps a failure to fetch a version the function's own references
 // point at, so a 404 is not reported as the function itself being missing.
-func versionErr(err error, name, version string) error {
+func versionErr(client *apiclient.Client, err error, name, version string) error {
+	if anonymousUnauthorized(client, err) {
+		return cmdutil.TokenRequiredErr("look up functions")
+	}
 	return cmdutil.APIErr(err, name+"@"+version,
 		"function.version_not_found", "Could not fetch published version %q.",
 		"Run 'circleci function get "+name+"' to see every published version")

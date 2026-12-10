@@ -26,7 +26,59 @@ import (
 	"testing"
 
 	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
 )
+
+func TestEnvToken(t *testing.T) {
+	tests := []struct {
+		name      string
+		circle    string
+		circleCLI string
+		wantName  string
+		wantValue string
+		wantToken string
+	}{
+		{
+			name:      "neither set uses stored token",
+			wantToken: "stored",
+		},
+		{
+			name:      "CIRCLE_TOKEN only",
+			circle:    "env",
+			wantName:  "CIRCLE_TOKEN",
+			wantValue: "env",
+			wantToken: "env",
+		},
+		{
+			name:      "CIRCLE_CLI_TOKEN only",
+			circleCLI: "legacy",
+			wantName:  "CIRCLE_CLI_TOKEN",
+			wantValue: "legacy",
+			wantToken: "legacy",
+		},
+		{
+			name:      "both set prefers CIRCLE_TOKEN",
+			circle:    "env",
+			circleCLI: "legacy",
+			wantName:  "CIRCLE_TOKEN",
+			wantValue: "env",
+			wantToken: "env",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CIRCLE_TOKEN", tc.circle)
+			t.Setenv("CIRCLE_CLI_TOKEN", tc.circleCLI)
+
+			cfg := &Config{state: state{Token: "stored"}}
+			name, value := EnvToken()
+			assert.Check(t, cmp.Equal(name, tc.wantName))
+			assert.Check(t, cmp.Equal(value, tc.wantValue))
+			assert.Check(t, cmp.Equal(cfg.EffectiveToken(), tc.wantToken))
+		})
+	}
+}
 
 func TestIsTelemetryEnabled(t *testing.T) {
 	boolPtr := func(b bool) *bool { return &b }

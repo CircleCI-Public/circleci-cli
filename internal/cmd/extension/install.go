@@ -25,6 +25,7 @@ package extension
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/MakeNowJust/heredoc"
@@ -35,6 +36,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/config"
 	"github.com/CircleCI-Public/circleci-cli/internal/extension"
+	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
 )
 
 func newInstallCmd() *cobra.Command {
@@ -147,6 +149,11 @@ func installCLIError(err error) error {
 		return clierrors.New("extension.checksum_mismatch", "Extension checksum mismatch", checksumMismatch.Error()).
 			WithSuggestions("Retry the installation - the file may have been corrupted in transit.").
 			WithExitCode(clierrors.ExitValidationFail)
+	}
+
+	// The registry is sent no API token, so its 401 is not a rejected CircleCI token.
+	if httpcl.HasStatusCode(err, http.StatusUnauthorized) {
+		return (&cmdutil.UnhandledError{Err: err}).CLIError()
 	}
 
 	return err

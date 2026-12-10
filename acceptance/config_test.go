@@ -36,6 +36,7 @@ import (
 	"gotest.tools/v3/golden"
 	"gotest.tools/v3/poll"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakes"
@@ -126,6 +127,26 @@ func TestConfigValidate_JSON(t *testing.T) {
 	_, hasYAML := out["compiled_yaml"]
 	assert.Check(t, hasYAML, "expected compiled_yaml field in JSON output")
 	assert.Check(t, cmp.Len(out["suggestions"], 1), "a new config gets the Functions tip")
+}
+
+func TestConfigValidate_HostRequiresToken(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	fake.NoAnonymous()
+	env := testenv.New(t)
+	env.CircleCIURL = fake.URL()
+
+	dir := t.TempDir()
+	writeConfig(t, dir, testConfigYAML)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"config", "validate", "--config", ".circleci/config.yml"},
+		Env:     env.Environ(),
+		WorkDir: dir,
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
 // TestConfigValidate_NoFunctionsTip pins that the tip is only for a new config

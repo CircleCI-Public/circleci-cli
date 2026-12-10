@@ -1,0 +1,8 @@
+error: CircleCI rejected the saved API token (from 'circleci auth login' or 'circleci setting set token').
+
+Suggestions:
+  • Run: circleci auth login
+  • Or set the CIRCLE_TOKEN environment variable
+  • See: circleci help getting-started
+
+Reference: https://app.circleci.com/settings/user/oauth-clients

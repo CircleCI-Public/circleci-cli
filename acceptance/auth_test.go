@@ -33,6 +33,7 @@ import (
 	"gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/golden"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakes"
@@ -132,6 +133,64 @@ func TestAuthMe_NoToken(t *testing.T) {
 	})
 
 	assert.Check(t, result.ExitCode != 0)
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+}
+
+func TestAuthMe_EnvTokenRejected(t *testing.T) {
+	_, env := setupAuthFake(t)
+	env.Token = "expired-token"
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"auth", "me"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, cmp.Equal(result.Stdout, ""))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+}
+
+func TestAuthMe_EnvTokenRejected_JSON(t *testing.T) {
+	_, env := setupAuthFake(t)
+	env.Token = "expired-token"
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"auth", "me", "--json"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, cmp.Equal(result.Stdout, ""))
+	var out map[string]any
+	err := json.Unmarshal([]byte(result.Stderr), &out)
+	assert.Check(t, err)
+	assert.Check(t, cmp.Equal(out["code"], "auth.token_invalid"))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.json"))
+}
+
+func TestAuthMe_StoredTokenRejected(t *testing.T) {
+	_, env := setupAuthFake(t)
+	env.Token = ""
+
+	cfgPath := filepath.Join(env.HomeDir, ".config", "circleci", "config.yml")
+	err := os.MkdirAll(filepath.Dir(cfgPath), 0700)
+	assert.NilError(t, err)
+	err = os.WriteFile(cfgPath, []byte("token: stale-token\n"), 0600)
+	assert.NilError(t, err)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"auth", "me"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, !strings.Contains(result.Stderr, "report it"), "a rejected token is not a CLI bug")
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 

@@ -1,0 +1,6 @@
+Fetching published functions...
+error: This CircleCI host requires an API token to list functions.
+
+Suggestions:
+  • Run: circleci auth login
+  • Or set the CIRCLE_TOKEN environment variable

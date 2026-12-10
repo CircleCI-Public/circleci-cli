@@ -25,6 +25,7 @@ package cmdauth
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"runtime"
 
 	tea "charm.land/bubbletea/v2"
@@ -36,6 +37,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
+	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
 	"github.com/CircleCI-Public/circleci-cli/internal/ui"
 )
 
@@ -123,6 +125,9 @@ func SignupIfNeeded(ctx context.Context, noBrowser, secureStorage bool, configPa
 		Version: cmdutil.GetVersion(ctx),
 	})
 	me, err := client.GetMe(ctx)
+	if httpcl.HasStatusCode(err, http.StatusUnauthorized) {
+		return SignupResult{}, cmdutil.AuthFailedErr()
+	}
 	if err != nil {
 		return SignupResult{}, clierrors.New(
 			"auth.signup.stale_token",

@@ -1,0 +1,4 @@
+error: GET /circleci-cli-plugins/circleci-testextension/latest/release.json: 401 Unauthorized
+
+Suggestions:
+  • If this looks like a CircleCI problem, report it: circleci feedback "<what you ran and what went wrong>"

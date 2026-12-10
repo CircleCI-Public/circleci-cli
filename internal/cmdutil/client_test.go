@@ -115,9 +115,41 @@ func TestAPIErr(t *testing.T) {
 	})
 
 	t.Run("unauthorized", func(t *testing.T) {
-		err := APIErr(httpErr(http.StatusUnauthorized, ""), "x", "thing.not_found", "No thing found for %q")
-		assert.Check(t, cmp.Equal(err.Code, "auth.token_invalid"))
-		assert.Check(t, cmp.Equal(err.ExitCode, clierrors.ExitAuthError))
+		unauthorized := func(t *testing.T, envVar string) *clierrors.CLIError {
+			t.Setenv("CIRCLE_TOKEN", "")
+			t.Setenv("CIRCLE_CLI_TOKEN", "")
+			if envVar != "" {
+				t.Setenv(envVar, "expired")
+			}
+			err := APIErr(httpErr(http.StatusUnauthorized, ""), "x", "thing.not_found", "No thing found for %q")
+			assert.Check(t, cmp.Equal(err.Code, "auth.token_invalid"))
+			assert.Check(t, cmp.Equal(err.ExitCode, clierrors.ExitAuthError))
+			return err
+		}
+
+		t.Run("stored token", func(t *testing.T) {
+			err := unauthorized(t, "")
+			assert.Check(t, cmp.Contains(err.Message, "CircleCI rejected the saved API token"))
+			assert.Check(t, cmp.Contains(err.Suggestions, "Run: circleci auth login"))
+		})
+
+		t.Run("CIRCLE_TOKEN", func(t *testing.T) {
+			err := unauthorized(t, "CIRCLE_TOKEN")
+			assert.Check(t, cmp.Contains(err.Message,
+				"rejected the API token in the CIRCLE_TOKEN environment variable"))
+			assert.Check(t, cmp.Contains(err.Message, "logging in again does not change which token is sent"))
+			assert.Check(t, cmp.Contains(err.Suggestions,
+				"To use your saved login instead, remove CIRCLE_TOKEN from your environment (e.g. unset CIRCLE_TOKEN)"))
+			assert.Check(t, !slices.Contains(err.Suggestions, "Run: circleci auth login"))
+		})
+
+		t.Run("CIRCLE_CLI_TOKEN", func(t *testing.T) {
+			err := unauthorized(t, "CIRCLE_CLI_TOKEN")
+			assert.Check(t, cmp.Contains(err.Message,
+				"rejected the API token in the CIRCLE_CLI_TOKEN environment variable"))
+			assert.Check(t, cmp.Contains(err.Suggestions,
+				"To use your saved login instead, remove CIRCLE_CLI_TOKEN from your environment (e.g. unset CIRCLE_CLI_TOKEN)"))
+		})
 	})
 
 	t.Run("non-HTTP error", func(t *testing.T) {

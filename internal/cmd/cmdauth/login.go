@@ -25,6 +25,7 @@ package cmdauth
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"runtime"
 	"time"
@@ -40,6 +41,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/agent"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
+	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
 	"github.com/CircleCI-Public/circleci-cli/internal/oauth"
 	"github.com/CircleCI-Public/circleci-cli/internal/ui"
 )
@@ -75,7 +77,8 @@ func newLoginCmd() *cobra.Command {
 
 			The token is saved to the system keyring (or to the YAML config
 			when --insecure-storage is set) and used automatically by all
-			subsequent CLI commands.
+			subsequent CLI commands. If CIRCLE_TOKEN is set, it takes
+			precedence over the saved token.
 		`),
 		Example: heredoc.Doc(`
 			# Open the browser and authorize the CLI
@@ -207,6 +210,13 @@ func persistLoginToken(ctx context.Context, host, accessToken string, secureStor
 		Version: cmdutil.GetVersion(ctx),
 	})
 	me, err := c.GetMe(ctx)
+	// This probe sends the token login just issued, never an env token, so map its 401 here.
+	if httpcl.HasStatusCode(err, http.StatusUnauthorized) {
+		return clierrors.New("auth.login.failed", "Login failed",
+			"CircleCI rejected the token it just issued, so it was not saved.").
+			WithSuggestions("Try again: circleci auth login").
+			WithExitCode(clierrors.ExitAuthError)
+	}
 	if err != nil {
 		return err
 	}

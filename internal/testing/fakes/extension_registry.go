@@ -46,9 +46,10 @@ import (
 type ExtensionRegistry struct {
 	RequestRecorder *httprecorder.RequestRecorder
 
-	mu         sync.RWMutex
-	server     *httptest.Server
-	extensions map[string]extensionEntry
+	mu           sync.RWMutex
+	server       *httptest.Server
+	extensions   map[string]extensionEntry
+	unauthorized bool // release.json answers 401
 }
 
 func NewExtensionRegistry(t *testing.T) *ExtensionRegistry {
@@ -68,6 +69,13 @@ func NewExtensionRegistry(t *testing.T) *ExtensionRegistry {
 	t.Cleanup(registry.server.Close)
 
 	return registry
+}
+
+// Unauthorized makes every release.json request fail with 401.
+func (e *ExtensionRegistry) Unauthorized() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.unauthorized = true
 }
 
 func (e *ExtensionRegistry) URL() string {
@@ -161,6 +169,10 @@ func (e *ExtensionRegistry) handleGetLatest(w http.ResponseWriter, r *http.Reque
 
 	e.mu.RLock()
 	defer e.mu.RUnlock()
+	if e.unauthorized {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 	ext, ok := e.extensions[extName]
 
 	if !ok {

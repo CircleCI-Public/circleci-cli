@@ -220,6 +220,47 @@ func AppURL(ctx context.Context) (string, error) {
 	return u.String(), nil
 }
 
+// AuthFailedErr is the 401 error. It names an env token, since that overrides
+// the token saved by `auth login` and logging in again would not help.
+func AuthFailedErr() *clierrors.CLIError {
+	v, _ := config.EnvToken()
+	if v == "" {
+		return clierrors.New("auth.token_invalid", "Authentication failed",
+			"CircleCI rejected the saved API token (from 'circleci auth login' or 'circleci setting set token').").
+			WithSuggestions(
+				"Run: circleci auth login",
+				"Or set the CIRCLE_TOKEN environment variable",
+				"See: circleci help getting-started",
+			).
+			WithRef("https://app.circleci.com/settings/user/oauth-clients").
+			WithExitCode(clierrors.ExitAuthError)
+	}
+	return clierrors.New("auth.token_invalid", "Authentication failed",
+		fmt.Sprintf("CircleCI rejected the API token in the %[1]s environment variable. "+
+			"%[1]s takes precedence over the token saved by 'circleci auth login', "+
+			"so logging in again does not change which token is sent.", v)).
+		WithSuggestions(
+			fmt.Sprintf("Check whether the token in %s has expired or been revoked", v),
+			fmt.Sprintf("To use your saved login instead, remove %[1]s from your environment (e.g. unset %[1]s)", v),
+			fmt.Sprintf("Or set %s to a valid personal API token", v),
+		).
+		WithRef("https://app.circleci.com/settings/user/tokens").
+		WithExitCode(clierrors.ExitAuthError)
+}
+
+// TokenRequiredErr is the 401 error for a client from LoadClientOptionalAuth
+// that sent no token, which AuthFailedErr would wrongly say was rejected.
+// action completes "requires an API token to ...".
+func TokenRequiredErr(action string) *clierrors.CLIError {
+	return clierrors.New("auth.token_missing", "Authentication required",
+		fmt.Sprintf("This CircleCI host requires an API token to %s.", action)).
+		WithSuggestions(
+			"Run: circleci auth login",
+			"Or set the CIRCLE_TOKEN environment variable",
+		).
+		WithExitCode(clierrors.ExitAuthError)
+}
+
 // APIErr converts an apiclient error into a structured CLIError.
 //
 // notFoundCode and notFoundMsg customise the 404 case for the calling resource
@@ -242,15 +283,7 @@ func APIErr(err error, subject, notFoundCode, notFoundMsg string, notFoundSugges
 			WithExitCode(clierrors.ExitAPIError)
 	}
 	if httpcl.HasStatusCode(err, http.StatusUnauthorized) {
-		return clierrors.New("auth.token_invalid", "Authentication failed",
-			"The API token was rejected by CircleCI.").
-			WithSuggestions(
-				"Run: circleci auth login",
-				"Or set the CIRCLE_TOKEN environment variable",
-				"See: circleci help getting-started",
-			).
-			WithRef("https://app.circleci.com/settings/user/oauth-clients").
-			WithExitCode(clierrors.ExitAuthError)
+		return AuthFailedErr()
 	}
 	if httpcl.HasStatusCode(err, http.StatusNotFound) || errors.Is(err, apiclient.ErrProjectNotFound) {
 		msg := fmt.Sprintf(notFoundMsg, subject)

@@ -1,0 +1,6 @@
+Fetching github.com/circleci-functions/setup-go...
+error: This CircleCI host requires an API token to look up functions.
+
+Suggestions:
+  • Run: circleci auth login
+  • Or set the CIRCLE_TOKEN environment variable

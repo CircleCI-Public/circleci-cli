@@ -82,5 +82,10 @@ func persistToken(ctx context.Context, host, token string, userID uuid.UUID, sec
 	if hint := cmdutil.KeyringConnectHint(res.KeyringErr); hint != "" {
 		iostream.ErrPrintf(ctx, "%s %s\n", iostream.SymbolWarn(ctx), hint)
 	}
+	if v, _ := config.EnvToken(); v != "" {
+		iostream.ErrPrintf(ctx, "%s %s is set in your environment and takes precedence over the token just saved, "+
+			"so CLI commands will keep using it. Remove it to use this login (e.g. unset %s).\n",
+			iostream.SymbolWarn(ctx), v, v)
+	}
 	return nil
 }

@@ -199,6 +199,8 @@ type CircleCI struct {
 	collaborations     []Collaboration // response for GET /api/v2/me/collaborations
 	oauthTokenResponse any             // response body for POST /oauth/token
 	oauthTokenStatus   int             // HTTP status for POST /oauth/token (0 → 200 OK)
+	rejectMintedTokens bool            // POST /oauth/token issues tokens without adding them to tokens
+	noAnonymous        bool            // authExempt routes outside /oauth/ require a token too
 	parRequests        []url.Values    // recorded POST /oauth/par request bodies, in order
 	parCounter         int             // monotonic ID generator for request_uri values
 
@@ -615,7 +617,10 @@ func (f *CircleCI) AllowToken(token string) {
 // API refuses unauthenticated calls.
 func (f *CircleCI) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if authExempt(r.URL.Path) {
+		f.mu.RLock()
+		noAnonymous := f.noAnonymous
+		f.mu.RUnlock()
+		if authExempt(r.URL.Path) && (!noAnonymous || strings.HasPrefix(r.URL.Path, "/oauth/")) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -2846,6 +2851,22 @@ func (f *CircleCI) SetOAuthTokenError(status int, resp any) {
 	f.oauthTokenResponse = resp
 }
 
+// NoAnonymous makes every authExempt route except the OAuth flow require a valid
+// token, like a CircleCI host that serves nothing anonymously.
+func (f *CircleCI) NoAnonymous() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.noAnonymous = true
+}
+
+// RejectMintedTokens makes POST /oauth/token issue tokens that the API then
+// rejects with 401. Use for testing a login whose new token fails to validate.
+func (f *CircleCI) RejectMintedTokens() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rejectMintedTokens = true
+}
+
 // LastPARRequest returns the form parameters of the most recent
 // POST /oauth/par (RFC 9126), or nil if none has been received. Acceptance
 // tests use it to recover the redirect_uri and state, which no longer travel
@@ -2886,6 +2907,7 @@ func (f *CircleCI) handleOAuthToken(w http.ResponseWriter, r *http.Request) {
 	f.mu.RLock()
 	resp := f.oauthTokenResponse
 	status := f.oauthTokenStatus
+	reject := f.rejectMintedTokens
 	f.mu.RUnlock()
 
 	if resp == nil {
@@ -2899,7 +2921,7 @@ func (f *CircleCI) handleOAuthToken(w http.ResponseWriter, r *http.Request) {
 	// A successful exchange issues a token the CLI then uses to validate itself
 	// against /api/v3/users. Accept that minted token so the login flow's
 	// follow-up authenticated call is not rejected by authMiddleware.
-	if status == 0 || status < http.StatusBadRequest {
+	if !reject && (status == 0 || status < http.StatusBadRequest) {
 		if m, ok := resp.(map[string]any); ok {
 			if at, ok := m["access_token"].(string); ok && at != "" {
 				f.AllowToken(at)

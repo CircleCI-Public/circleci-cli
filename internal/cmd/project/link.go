@@ -128,11 +128,7 @@ func runProjectLink(ctx context.Context, projectSlug string, force bool) error {
 		case perr == nil:
 			info = pi
 		case httpcl.HasStatusCode(perr, http.StatusUnauthorized):
-			return clierrors.New("auth.token_invalid", "Authentication failed",
-				"The API token was rejected by CircleCI.").
-				WithSuggestions("Run: circleci auth login").
-				WithRef("https://app.circleci.com/settings/user/tokens").
-				WithExitCode(clierrors.ExitAuthError)
+			return cmdutil.AuthFailedErr()
 		case httpcl.HasStatusCode(perr, http.StatusNotFound):
 			// Fall through to manual prompt below.
 		default:
@@ -218,10 +214,7 @@ func promptAndLookup(ctx context.Context, client *apiclient.Client) (string, *ap
 		case perr == nil:
 			return info.Slug, info, nil
 		case httpcl.HasStatusCode(perr, http.StatusUnauthorized):
-			return "", nil, clierrors.New("auth.token_invalid", "Authentication failed",
-				"The API token was rejected by CircleCI.").
-				WithSuggestions("Run: circleci auth login").
-				WithExitCode(clierrors.ExitAuthError)
+			return "", nil, cmdutil.AuthFailedErr()
 		case httpcl.HasStatusCode(perr, http.StatusNotFound):
 			iostream.ErrPrintf(ctx, "%s No project found for %q. Try again.\n", iostream.SymbolWarn(ctx), entered)
 			continue

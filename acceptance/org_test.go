@@ -31,6 +31,7 @@ import (
 	"gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/golden"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakes"
@@ -329,4 +330,19 @@ func TestOrgGet_InfersOrgFromProject(t *testing.T) {
 	assert.NilError(t, json.Unmarshal([]byte(result.Stdout), &out))
 	assert.Check(t, cmp.Equal(out["id"], orgGetID))
 	assert.Check(t, cmp.Equal(out["name"], "myorg"))
+}
+
+func TestOrgList_EnvTokenRejected(t *testing.T) {
+	_, env := setupOrgFake(t)
+	env.Token = "expired-token"
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"org", "list"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, clierrors.ExitAuthError))
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }

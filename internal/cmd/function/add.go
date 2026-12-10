@@ -230,7 +230,7 @@ func resolveReference(ctx context.Context, client *apiclient.Client, name, versi
 	fn, err := client.GetFunctionByName(ctx, name, function.IsBuild(version))
 	sp.Stop()
 	if err != nil {
-		return function.Reference{}, apiclient.FunctionVersion{}, apiErr(err, name)
+		return function.Reference{}, apiclient.FunctionVersion{}, apiErr(client, err, name)
 	}
 
 	if version == "" {
