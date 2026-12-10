@@ -81,6 +81,87 @@ func TestIsNewer(t *testing.T) {
 	}
 }
 
+func TestVersionsBehind(t *testing.T) {
+	tests := []struct {
+		name    string
+		latest  string
+		current string
+		want    int
+	}{
+		{
+			name:    "one minor behind",
+			latest:  "1.3.0",
+			current: "1.2.0",
+			want:    1,
+		},
+		{
+			name:    "three minors behind",
+			latest:  "1.5.0",
+			current: "1.2.0",
+			want:    3,
+		},
+		{
+			name:    "patch release behind next minor",
+			latest:  "1.23.0",
+			current: "1.22.1",
+			want:    1,
+		},
+		{
+			name:    "old 1.0.N install",
+			latest:  "1.23.0",
+			current: "1.0.47519",
+			want:    23,
+		},
+		{
+			name:    "patch behind",
+			latest:  "1.2.3",
+			current: "1.2.1",
+			want:    2,
+		},
+		{
+			name:    "major bump",
+			latest:  "2.0.0",
+			current: "1.22.0",
+			want:    farBehind,
+		},
+		{
+			name:    "built from source behind latest",
+			latest:  "1.23.0",
+			current: "1.22.0-4-gabc1234",
+			want:    1,
+		},
+		{
+			name:    "equal",
+			latest:  "1.3.0",
+			current: "1.3.0",
+			want:    0,
+		},
+		{
+			name:    "ahead",
+			latest:  "1.2.0",
+			current: "1.3.0",
+			want:    0,
+		},
+		{
+			name:    "unparseable current",
+			latest:  "1.3.0",
+			current: "not-a-version",
+			want:    0,
+		},
+		{
+			name:    "unparseable latest",
+			latest:  "garbage",
+			current: "1.2.0",
+			want:    0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Check(t, cmp.Equal(versionsBehind(tt.latest, tt.current), tt.want))
+		})
+	}
+}
+
 // TestSingleSourceAcrossChannels locks in Decision 5: one version source for
 // every channel, including @next prerelease users.
 func TestSingleSourceAcrossChannels(t *testing.T) {
@@ -186,6 +267,51 @@ func TestCheck_DelaySuppressed(t *testing.T) {
 	assert.Check(t, cmp.Equal(src.calls, 0))
 }
 
+func TestCheck_DelayByVersionGap(t *testing.T) {
+	tests := []struct {
+		name    string
+		latest  string
+		current string
+		notify  bool
+	}{
+		{
+			name:    "one behind keeps the delay",
+			latest:  "1.3.0",
+			current: "1.2.0",
+			notify:  false,
+		},
+		{
+			name:    "two behind keeps the delay",
+			latest:  "1.4.0",
+			current: "1.2.0",
+			notify:  false,
+		},
+		{
+			name:    "three behind skips the delay",
+			latest:  "1.5.0",
+			current: "1.2.0",
+			notify:  true,
+		},
+		{
+			name:    "major bump skips the delay",
+			latest:  "2.0.0",
+			current: "1.22.0",
+			notify:  true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := statePath(t)
+			seedState(t, path, time.Now().Add(-time.Hour),
+				config.Release{Version: tt.latest, PublishedAt: time.Now().Add(-time.Hour)})
+
+			rel, err := Check(testCtx(), &fakeSource{}, path, tt.current)
+			assert.NilError(t, err)
+			assert.Check(t, cmp.Equal(rel != nil, tt.notify))
+		})
+	}
+}
+
 func TestCheck_DelayElapsed_FromCacheNoFetch(t *testing.T) {
 	path := statePath(t)
 	// Fresh cache (no fetch), release published 12h ago. 12h is past the delay,
@@ -235,6 +361,23 @@ func TestCheck_HeldLock_ReturnsNil(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Check(t, cmp.Nil(rel))
 	assert.Check(t, cmp.Equal(src.calls, 0)) // never got far enough to fetch
+}
+
+// TestCheck_CancelledContext_ReadsCache covers a command that finishes before
+// the background check reaches the cache: Finish has already cancelled ctx.
+func TestCheck_CancelledContext_ReadsCache(t *testing.T) {
+	path := statePath(t)
+	seedState(t, path, time.Now().Add(-time.Hour),
+		config.Release{Version: "1.3.0", PublishedAt: time.Now().Add(-48 * time.Hour)})
+	ctx, cancel := context.WithCancel(testCtx())
+	cancel()
+	src := &fakeSource{}
+
+	rel, err := Check(ctx, src, path, "1.2.0")
+	assert.NilError(t, err)
+	assert.Assert(t, rel != nil)
+	assert.Check(t, cmp.Equal(rel.Version, "1.3.0"))
+	assert.Check(t, cmp.Equal(src.calls, 0))
 }
 
 func TestCheck_ConcurrentCallsKeepStateParseable(t *testing.T) {
