@@ -29,8 +29,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CircleCI-Public/expr/domains"
+	"github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/config"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
+	"gopkg.in/yaml.v3"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
+
+	"github.com/CircleCI-Public/circleci-cli/internal/testing/gitconfig"
 )
 
 func TestParsePipelineParams(t *testing.T) {
@@ -136,4 +144,126 @@ func longMap(n int) map[string]any {
 		m[fmt.Sprintf("param_%d", i)] = fmt.Sprintf("value_%d", i)
 	}
 	return m
+}
+
+// registryFields parses the pipeline value registry from expr independently of
+// registryDefaults, returning every entry, wildcards included.
+func registryFields(t *testing.T) []registryField {
+	t.Helper()
+	var registry struct {
+		Fields []registryField `yaml:"fields"`
+	}
+	assert.NilError(t, yaml.Unmarshal(domains.PipelineValues, &registry))
+	return registry.Fields
+}
+
+func TestLocalPipelineValues(t *testing.T) {
+	fields := registryFields(t)
+	assert.Assert(t, len(fields) != 0, "registry should not be empty")
+
+	t.Run("registry parses", func(t *testing.T) {
+		defaults, err := registryDefaults()
+		assert.Check(t, err)
+		assert.Check(t, len(defaults) != 0)
+	})
+
+	vals := LocalPipelineValues(map[string]any{"env": "staging"})
+
+	t.Run("every registry key is present", func(t *testing.T) {
+		for _, f := range fields {
+			if strings.HasSuffix(f.Name, ".*") {
+				continue
+			}
+			assert.Check(t, cmp.Contains(vals, f.Name), "registry key %q", f.Name)
+		}
+	})
+
+	t.Run("every key is in the registry apart from parameters", func(t *testing.T) {
+		known := make(map[string]bool, len(fields))
+		for _, f := range fields {
+			known[f.Name] = true
+		}
+		for k := range vals {
+			if strings.HasPrefix(k, "pipeline.parameters.") {
+				continue
+			}
+			assert.Check(t, known[k], "key %q is not in the registry", k)
+		}
+	})
+
+	// The compile endpoint answers 500 to a null in pipeline_values.
+	t.Run("no value is nil", func(t *testing.T) {
+		for k, v := range vals {
+			assert.Check(t, v != nil, "key %q is nil", k)
+		}
+	})
+
+	// The defaults, not the merged values: a few placeholders predate the
+	// registry's types (gitlab.is_fork_merge_request is untyped there, but false).
+	t.Run("each default has the Go type of its registry type", func(t *testing.T) {
+		defaults, err := registryDefaults()
+		assert.NilError(t, err)
+		for _, f := range fields {
+			v, ok := defaults[f.Name]
+			if !ok {
+				continue
+			}
+			switch f.Type {
+			case "uint":
+				_, isInt := v.(int)
+				assert.Check(t, isInt, "key %q: got %T", f.Name, v)
+			case "boolean":
+				_, isBool := v.(bool)
+				assert.Check(t, isBool, "key %q: got %T", f.Name, v)
+			default:
+				_, isString := v.(string)
+				assert.Check(t, isString, "key %q: got %T", f.Name, v)
+			}
+		}
+	})
+
+	t.Run("stack values are zero", func(t *testing.T) {
+		assert.Check(t, cmp.Equal(vals["pipeline.event.context.stack.position"], 0))
+		assert.Check(t, cmp.Equal(vals["pipeline.event.context.stack.size"], 0))
+		assert.Check(t, cmp.Equal(vals["pipeline.event.context.stack.base.ref"], ""))
+		assert.Check(t, cmp.Equal(vals["pipeline.event.pull_request.base.ref"], ""))
+	})
+
+	t.Run("an unknown type is a string", func(t *testing.T) {
+		assert.Check(t, cmp.Equal(zeroValue("no-such-type"), ""))
+	})
+
+	t.Run("parameters are merged", func(t *testing.T) {
+		assert.Check(t, cmp.Equal(vals["pipeline.parameters.env"], "staging"))
+	})
+
+	t.Run("git values come from the checkout", func(t *testing.T) {
+		gitconfig.Isolate(t)
+		dir := t.TempDir()
+		repo, err := git.PlainInit(dir, false)
+		assert.NilError(t, err)
+		_, err = repo.CreateRemote(&config.RemoteConfig{
+			Name: "origin",
+			URLs: []string{"https://github.com/myorg/my-repo.git"},
+		})
+		assert.NilError(t, err)
+		wt, err := repo.Worktree()
+		assert.NilError(t, err)
+		commit, err := wt.Commit("init", &git.CommitOptions{
+			AllowEmptyCommits: true,
+			Author:            &object.Signature{Name: "test", Email: "test@test.com"},
+		})
+		assert.NilError(t, err)
+		head, err := repo.Head()
+		assert.NilError(t, err)
+		branch := head.Name().Short()
+		assert.NilError(t, repo.Storer.SetReference(
+			plumbing.NewHashReference(plumbing.NewRemoteReferenceName("origin", branch), commit)))
+
+		t.Chdir(dir)
+		got := LocalPipelineValues(nil)
+		assert.Check(t, cmp.Equal(got["pipeline.git.revision"], commit.String()))
+		assert.Check(t, cmp.Equal(got["pipeline.git.branch"], branch))
+		assert.Check(t, cmp.Equal(got["pipeline.project.git_url"], "https://github.com/myorg/my-repo"))
+	})
 }
