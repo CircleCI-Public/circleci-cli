@@ -31,7 +31,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
+	"github.com/CircleCI-Public/expr/domains"
 	"github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/plumbing"
 	"github.com/go-git/go-git/v6/plumbing/object"
@@ -78,10 +80,60 @@ func ParsePipelineParams(input string) (map[string]any, error) {
 	return params, nil
 }
 
+// registryField is one entry of the pipeline value registry in
+// github.com/CircleCI-Public/expr. Only the name and scalar type are needed.
+type registryField struct {
+	Name string `yaml:"name"`
+	Type string `yaml:"type"`
+}
+
+// registryDefaults maps every pipeline value in the registry to the zero value
+// of its type. Wildcard entries such as pipeline.parameters.* stand for a family
+// of keys rather than one, so they are skipped. Parsed once.
+var registryDefaults = sync.OnceValues(func() (map[string]any, error) {
+	var registry struct {
+		Fields []registryField `yaml:"fields"`
+	}
+	if err := yaml.Unmarshal(domains.PipelineValues, &registry); err != nil {
+		return nil, fmt.Errorf("parsing pipeline value registry: %w", err)
+	}
+	defaults := make(map[string]any, len(registry.Fields))
+	for _, f := range registry.Fields {
+		if f.Name == "" || strings.HasSuffix(f.Name, ".*") {
+			continue
+		}
+		defaults[f.Name] = zeroValue(f.Type)
+	}
+	return defaults, nil
+})
+
+// zeroValue returns the stand-in for a registry value of type typ that the CLI
+// cannot derive. It is never nil: the compile endpoint rejects JSON null in
+// pipeline_values. The registry's default type is string, and an unrecognised
+// type falls back to it.
+func zeroValue(typ string) any {
+	switch typ {
+	case "uint":
+		return 0
+	case "boolean":
+		return false
+	case "uuid":
+		return "00000000-0000-0000-0000-000000000000"
+	case "timestamp":
+		return "1970-01-01T00:00:00Z"
+	default:
+		return ""
+	}
+}
+
 // LocalPipelineValues fabricates the CircleCI pipeline values used when validating
-// or processing a config locally. Git state is read best-effort; failures are silent.
-// params are merged as pipeline.parameters.<key> and also returned separately so
-// callers can pass them as PipelineParameters.
+// or processing a config locally. Every value in the pipeline value registry
+// (github.com/CircleCI-Public/expr) is present, so a new registry value needs
+// only an expr bump: values the CLI cannot derive get the zero value of their
+// type, never nil, which the compile endpoint rejects. Git-derived and
+// placeholder values overlay those. Git state is read best-effort; failures are
+// silent. params are merged as pipeline.parameters.<key> and also returned
+// separately so callers can pass them as PipelineParameters.
 func LocalPipelineValues(params map[string]any) map[string]any {
 	revision := gitHead()
 	gitURL := ""
@@ -106,95 +158,103 @@ func LocalPipelineValues(params map[string]any) map[string]any {
 
 	tag := gitCurrentTag()
 
-	vals := map[string]any{
-		"pipeline.id":                                                "00000000-0000-0000-0000-000000000001",
-		"pipeline.number":                                            1,
-		"pipeline.name":                                              "",
-		"pipeline.project.git_url":                                   gitURL,
-		"pipeline.project.type":                                      projectType,
-		"pipeline.git.tag":                                           tag,
-		"pipeline.git.branch":                                        branch,
-		"pipeline.git.revision":                                      revision,
-		"pipeline.git.base_revision":                                 revision,
-		"pipeline.git.branch.is_default":                             false,
-		"pipeline.git.commit.author_avatar_url":                      "",
-		"pipeline.git.commit.author_email":                           "",
-		"pipeline.git.commit.author_login":                           "",
-		"pipeline.git.commit.author_name":                            "",
-		"pipeline.git.commit.body":                                   "",
-		"pipeline.git.commit.subject":                                "",
-		"pipeline.git.commit.url":                                    "",
-		"pipeline.git.repo_id":                                       "",
-		"pipeline.git.repo_name":                                     "",
-		"pipeline.git.repo_owner":                                    "",
-		"pipeline.git.repo_url":                                      gitURL,
-		"pipeline.trigger_parameters.circleci.event_time":            "2020-01-01T00:00:00Z",
-		"pipeline.trigger_parameters.circleci.trigger_type":          "github_app",
-		"pipeline.trigger_parameters.circleci.event_type":            "push",
-		"pipeline.trigger_parameters.webhook.body":                   "",
-		"pipeline.trigger_parameters.github_app.branch":              "main",
-		"pipeline.trigger_parameters.github_app.checkout_sha":        revision,
-		"pipeline.trigger_parameters.github_app.commit_sha":          revision,
-		"pipeline.trigger_parameters.github_app.commit_title":        "",
-		"pipeline.trigger_parameters.github_app.commit_message":      "",
-		"pipeline.trigger_parameters.github_app.commit_timestamp":    "2020-01-01T00:00:00Z",
-		"pipeline.trigger_parameters.github_app.commit_author_name":  "",
-		"pipeline.trigger_parameters.github_app.ref":                 "refs/heads/master",
-		"pipeline.trigger_parameters.github_app.repo_name":           "",
-		"pipeline.trigger_parameters.github_app.repo_url":            "",
-		"pipeline.trigger_parameters.github_app.total_commits_count": 1,
-		"pipeline.trigger_parameters.github_app.user_avatar":         "",
-		"pipeline.trigger_parameters.github_app.user_id":             "00000000-0000-0000-0000-000000000001",
-		"pipeline.trigger_parameters.github_app.user_name":           "",
-		"pipeline.trigger_parameters.github_app.user_username":       "",
-		"pipeline.trigger_parameters.github_app.web_url":             "",
-		"pipeline.trigger_parameters.gitlab.commit_sha":              revision,
-		"pipeline.trigger_parameters.gitlab.default_branch":          "main",
-		"pipeline.trigger_parameters.gitlab.x_gitlab_event_id":       "00000000-0000-0000-0000-000000000001",
-		"pipeline.trigger_parameters.gitlab.is_fork_merge_request":   false,
-		"pipeline.trigger.type":                                      "",
-		"pipeline.trigger.id":                                        "00000000-0000-0000-0000-000000000001",
-		"pipeline.trigger.name":                                      "",
-		"pipeline.trigger.received_at":                               "2020-01-01T00:00:00Z",
-		"pipeline.trigger_source":                                    "webhook",
-		"pipeline.schedule.name":                                     "",
-		"pipeline.schedule.id":                                       "",
-		"pipeline.event.name":                                        "",
-		"pipeline.event.action":                                      "",
-		"pipeline.event.context.github.pr_url":                       gitURL,
-		"pipeline.event.github.repository.url":                       gitURL,
-		"pipeline.event.github.repository.name":                      "repo-name",
-		"pipeline.event.github.repository.owner.login":               "repo-owner",
-		"pipeline.event.github.sender.avatar_url":                    "",
-		"pipeline.event.github.sender.login":                         "user-login",
-		"pipeline.event.github.ref":                                  "branch-name",
-		"pipeline.event.github.after":                                revision,
-		"pipeline.event.github.head_commit.url":                      "",
-		"pipeline.event.github.pull_request.title":                   "",
-		"pipeline.event.github.pull_request.url":                     gitURL,
-		"pipeline.event.github.pull_request.head.sha":                revision,
-		"pipeline.event.github.pull_request.base.sha":                revision,
-		"pipeline.event.github.pull_request.base.ref":                "base-branch",
-		"pipeline.event.github.pull_request.head.ref":                "head-branch",
-		"pipeline.event.github.pull_request.merged":                  false,
-		"pipeline.event.github.pull_request.number":                  111,
-		"pipeline.event.github.pull_request.draft":                   false,
-		"pipeline.event.github.label":                                "",
-		"pipeline.config.file_path":                                  "",
-		"pipeline.config.repository.url":                             gitURL,
-		"pipeline.config.repository.name":                            "",
-		"pipeline.config.sha":                                        revision,
-		"pipeline.config.ref":                                        "refs/head/master",
-		"pipeline.deploy.component_name":                             "",
-		"pipeline.deploy.environment_name":                           "",
-		"pipeline.deploy.target_version":                             "",
-		"pipeline.deploy.current_version":                            "",
-		"pipeline.deploy.namespace":                                  "",
-		"pipeline.deploy.reason":                                     "",
-		"pipeline.event.github.comment.body":                         "",
-		"pipeline.event.github.sender.type":                          "",
+	overlay := map[string]any{
+		"pipeline.id":                                               "00000000-0000-0000-0000-000000000001",
+		"pipeline.number":                                           1,
+		"pipeline.name":                                             "",
+		"pipeline.project.git_url":                                  gitURL,
+		"pipeline.project.type":                                     projectType,
+		"pipeline.git.tag":                                          tag,
+		"pipeline.git.branch":                                       branch,
+		"pipeline.git.revision":                                     revision,
+		"pipeline.git.base_revision":                                revision,
+		"pipeline.git.branch.is_default":                            false,
+		"pipeline.git.commit.author_avatar_url":                     "",
+		"pipeline.git.commit.author_email":                          "",
+		"pipeline.git.commit.author_login":                          "",
+		"pipeline.git.commit.author_name":                           "",
+		"pipeline.git.commit.body":                                  "",
+		"pipeline.git.commit.subject":                               "",
+		"pipeline.git.commit.url":                                   "",
+		"pipeline.git.repo_id":                                      "",
+		"pipeline.git.repo_name":                                    "",
+		"pipeline.git.repo_owner":                                   "",
+		"pipeline.git.repo_url":                                     gitURL,
+		"pipeline.trigger_parameters.circleci.event_time":           "2020-01-01T00:00:00Z",
+		"pipeline.trigger_parameters.circleci.trigger_type":         "github_app",
+		"pipeline.trigger_parameters.circleci.event_type":           "push",
+		"pipeline.trigger_parameters.webhook.body":                  "",
+		"pipeline.trigger_parameters.github_app.branch":             "main",
+		"pipeline.trigger_parameters.github_app.checkout_sha":       revision,
+		"pipeline.trigger_parameters.github_app.commit_sha":         revision,
+		"pipeline.trigger_parameters.github_app.commit_title":       "",
+		"pipeline.trigger_parameters.github_app.commit_message":     "",
+		"pipeline.trigger_parameters.github_app.commit_timestamp":   "2020-01-01T00:00:00Z",
+		"pipeline.trigger_parameters.github_app.commit_author_name": "",
+		"pipeline.trigger_parameters.github_app.ref":                "refs/heads/master",
+		"pipeline.trigger_parameters.github_app.repo_name":          "",
+		"pipeline.trigger_parameters.github_app.repo_url":           "",
+		"pipeline.trigger_parameters.github_app.user_avatar":        "",
+		"pipeline.trigger_parameters.github_app.user_id":            "00000000-0000-0000-0000-000000000001",
+		"pipeline.trigger_parameters.github_app.user_name":          "",
+		"pipeline.trigger_parameters.github_app.user_username":      "",
+		"pipeline.trigger_parameters.github_app.web_url":            "",
+		"pipeline.trigger_parameters.gitlab.commit_sha":             revision,
+		"pipeline.trigger_parameters.gitlab.default_branch":         "main",
+		"pipeline.trigger_parameters.gitlab.x_gitlab_event_id":      "00000000-0000-0000-0000-000000000001",
+		"pipeline.trigger_parameters.gitlab.is_fork_merge_request":  false,
+		"pipeline.trigger.type":                                     "",
+		"pipeline.trigger.id":                                       "00000000-0000-0000-0000-000000000001",
+		"pipeline.trigger.name":                                     "",
+		"pipeline.trigger.received_at":                              "2020-01-01T00:00:00Z",
+		"pipeline.trigger_source":                                   "webhook",
+		"pipeline.schedule.name":                                    "",
+		"pipeline.schedule.id":                                      "",
+		"pipeline.event.name":                                       "",
+		"pipeline.event.action":                                     "",
+		"pipeline.event.context.github.pr_url":                      gitURL,
+		"pipeline.event.github.repository.url":                      gitURL,
+		"pipeline.event.github.repository.name":                     "repo-name",
+		"pipeline.event.github.repository.owner.login":              "repo-owner",
+		"pipeline.event.github.sender.avatar_url":                   "",
+		"pipeline.event.github.sender.login":                        "user-login",
+		"pipeline.event.github.ref":                                 "branch-name",
+		"pipeline.event.github.after":                               revision,
+		"pipeline.event.github.head_commit.url":                     "",
+		"pipeline.event.github.pull_request.title":                  "",
+		"pipeline.event.github.pull_request.url":                    gitURL,
+		"pipeline.event.github.pull_request.head.sha":               revision,
+		"pipeline.event.github.pull_request.base.sha":               revision,
+		"pipeline.event.github.pull_request.base.ref":               "base-branch",
+		"pipeline.event.github.pull_request.head.ref":               "head-branch",
+		"pipeline.event.github.pull_request.merged":                 false,
+		"pipeline.event.github.pull_request.number":                 111,
+		"pipeline.event.github.pull_request.draft":                  false,
+		"pipeline.config.file_path":                                 "",
+		"pipeline.config.repository.url":                            gitURL,
+		"pipeline.config.repository.name":                           "",
+		"pipeline.config.sha":                                       revision,
+		"pipeline.config.ref":                                       "refs/head/master",
+		"pipeline.deploy.component_name":                            "",
+		"pipeline.deploy.environment_name":                          "",
+		"pipeline.deploy.target_version":                            "",
+		"pipeline.deploy.current_version":                           "",
+		"pipeline.deploy.namespace":                                 "",
+		"pipeline.deploy.reason":                                    "",
+		"pipeline.event.github.comment.body":                        "",
+		"pipeline.event.github.sender.type":                         "",
 	}
 
+	// A registry that fails to parse leaves just the overlay: validating a config
+	// must not fail over the registry.
+	defaults, _ := registryDefaults()
+	vals := make(map[string]any, len(defaults)+len(overlay)+len(params))
+	for k, v := range defaults {
+		vals[k] = v
+	}
+	for k, v := range overlay {
+		vals[k] = v
+	}
 	for k, v := range params {
 		vals["pipeline.parameters."+k] = v
 	}

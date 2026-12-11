@@ -12,6 +12,8 @@ github.com/CircleCI-Public/chunk-cli v0.7.226 h1:P8DLSS789RDwZFU2BlprPI7USrFn3mK
 github.com/CircleCI-Public/chunk-cli v0.7.226/go.mod h1:mbGBJNf2zm3pDAOOJlSedTmVIXQ4fUG1iVdzKLnk2Sk=
 github.com/CircleCI-Public/circle-policy-agent v0.0.779 h1:yjKIhwYyd6DQL4UH37Ln5Myx/zMX7H8ussp28unZjnE=
 github.com/CircleCI-Public/circle-policy-agent v0.0.779/go.mod h1:bYS06KcciyAEH13ggXZhOdl8hYS4d/iSCGgX5b03B1U=
+github.com/CircleCI-Public/expr v0.1.211 h1:GoA6gcuszX8ivCs4pmC9QSNFP3z5fqJdLlhWE1lrHh4=
+github.com/CircleCI-Public/expr v0.1.211/go.mod h1:5Spn9sF1OAxeqxsZXaqQpENlr++pHOHgj367kmFeqeU=
 github.com/MakeNowJust/heredoc v1.0.0 h1:cXCdzVdstXyiTqTvfqk9SDHpKNjxuom+DOlyEeQ4pzQ=
 github.com/MakeNowJust/heredoc v1.0.0/go.mod h1:mG5amYoWBHf8vpLOuehzbGGw0EHxpZZ6lCpQ4fNJ8LE=
 github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=
