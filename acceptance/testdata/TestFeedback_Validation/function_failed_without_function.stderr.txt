@@ -1,0 +1,4 @@
+error: --type requires --function, except for function_other.
+
+Suggestions:
+  • Name the Function, or the name you looked for, e.g. --function setup-vercel

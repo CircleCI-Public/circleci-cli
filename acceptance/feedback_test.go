@@ -103,6 +103,69 @@ func TestFeedback_Function(t *testing.T) {
 	}))
 }
 
+func TestFeedback_FunctionTypes(t *testing.T) {
+	tests := []struct {
+		name     string
+		args     []string
+		wantBody map[string]any
+	}{
+		{
+			name: "function gap",
+			args: []string{"--type", "function_gap", "--function", "setup-node"},
+			wantBody: map[string]any{
+				"message": feedbackMessage, "source": "cli", "type": "function_gap", "function_name": "setup-node",
+			},
+		},
+		{
+			name: "function failed",
+			args: []string{"--type", "function_failed", "--function", "setup-node"},
+			wantBody: map[string]any{
+				"message": feedbackMessage, "source": "cli", "type": "function_failed", "function_name": "setup-node",
+			},
+		},
+		{
+			name: "function declined",
+			args: []string{"--type", "function_declined", "--function", "setup-browser-tools"},
+			wantBody: map[string]any{
+				"message": feedbackMessage, "source": "cli", "type": "function_declined", "function_name": "setup-browser-tools",
+			},
+		},
+		{
+			name: "function other with a function",
+			args: []string{"--type", "function_other", "--function", "setup-go"},
+			wantBody: map[string]any{
+				"message": feedbackMessage, "source": "cli", "type": "function_other", "function_name": "setup-go",
+			},
+		},
+		{
+			name: "function other without a function",
+			args: []string{"--type", "function_other"},
+			wantBody: map[string]any{
+				"message": feedbackMessage, "source": "cli", "type": "function_other",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := fakes.NewCircleCI(t)
+			env := feedbackEnv(t, fake)
+
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary:  binaryPath,
+				Args:    append([]string{"feedback", feedbackMessage}, tc.args...),
+				Env:     env.Environ(),
+				WorkDir: t.TempDir(),
+			})
+			assert.Assert(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+
+			var body map[string]any
+			err := fake.LastRequest().Decode(&body)
+			assert.NilError(t, err)
+			assert.Check(t, cmp.DeepEqual(body, tc.wantBody))
+		})
+	}
+}
+
 func TestFeedback_JSON(t *testing.T) {
 	fake := fakes.NewCircleCI(t)
 	env := feedbackEnv(t, fake)
@@ -177,6 +240,10 @@ func TestFeedback_Validation(t *testing.T) {
 		{
 			name: "type without function",
 			args: []string{"feedback", feedbackMessage, "--type", "function_gap"},
+		},
+		{
+			name: "function failed without function",
+			args: []string{"feedback", feedbackMessage, "--type", "function_failed"},
 		},
 		{
 			name: "function without type",
