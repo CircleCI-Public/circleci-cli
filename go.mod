@@ -10,6 +10,7 @@ require (
 	github.com/CircleCI-Public/chunk-cli v0.7.226
 	github.com/CircleCI-Public/circle-policy-agent v0.0.779
 	github.com/CircleCI-Public/circleci-cli/clikit v0.0.0
+	github.com/CircleCI-Public/expr v0.1.211
 	github.com/MakeNowJust/heredoc v1.0.0
 	github.com/a8m/envsubst v1.4.3
 	github.com/charmbracelet/x/ansi v0.11.9
