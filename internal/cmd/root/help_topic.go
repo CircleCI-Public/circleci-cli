@@ -403,7 +403,7 @@ var helpTopics = []helpTopic{
 			| %[1]sonly-labeled-prs%[1]s | Pull requests being labeled |
 			| %[1]sonly-merged-prs%[1]s | Pull requests being merged |
 			| %[1]sonly-merged-or-closed-prs%[1]s | Pull requests being merged or closed |
-			| %[1]spr-comment-equals-run-ci%[1]s | A pull request comment of exactly "run ci" |
+			| %[1]spr-comment-equals-run-ci%[1]s | A pull request comment of exactly "run-ci" |
 			| %[1]spushes-to-merge-queues%[1]s | Pushes to a GitHub merge queue |
 
 			## Custom rules
