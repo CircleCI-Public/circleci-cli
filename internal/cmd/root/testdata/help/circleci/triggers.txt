@@ -54,7 +54,7 @@ every event the provider sends.
 | `only-labeled-prs` | Pull requests being labeled |
 | `only-merged-prs` | Pull requests being merged |
 | `only-merged-or-closed-prs` | Pull requests being merged or closed |
-| `pr-comment-equals-run-ci` | A pull request comment of exactly "run ci" |
+| `pr-comment-equals-run-ci` | A pull request comment of exactly "run-ci" |
 | `pushes-to-merge-queues` | Pushes to a GitHub merge queue |
 
 ## Custom rules
