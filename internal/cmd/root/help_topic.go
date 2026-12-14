@@ -33,6 +33,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
+	"github.com/CircleCI-Public/circleci-cli/internal/update"
 )
 
 // HelpTopicAnnotation marks a command as a `circleci help <topic>` page rather
@@ -557,7 +558,7 @@ var helpTopics = []helpTopic{
 	},
 }
 
-func newCmdHelpTopic(ht helpTopic, initConfig func(cmd *cobra.Command) (func(), error)) *cobra.Command {
+func newCmdHelpTopic(ht helpTopic, initConfig func(cmd *cobra.Command) (func(), error), notice *updateNotice) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         ht.name,
 		Short:       ht.short,
@@ -579,12 +580,15 @@ func newCmdHelpTopic(ht helpTopic, initConfig func(cmd *cobra.Command) (func(), 
 	})
 
 	cmd.SetHelpFunc(func(c *cobra.Command, _ []string) {
+		var notifier *update.Notifier
 		cleanup, err := initConfig(c)
 		if err == nil {
 			cleanup()
+			notifier = notice.startForHelp(c)
 		}
 		ctx := c.Context()
 		helpTopicHelpFunc(ctx, c)
+		notice.finish(ctx, notifier, true)
 	})
 
 	return cmd

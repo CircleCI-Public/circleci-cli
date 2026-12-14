@@ -96,7 +96,8 @@ func isRootCmd(command *cobra.Command) bool {
 	return command != nil && !command.HasParent()
 }
 
-func rootHelp(command *cobra.Command, _ []string) {
+// rootHelp reports false when it printed --version output or an unknown-command suggestion instead.
+func rootHelp(command *cobra.Command, _ []string) bool {
 	ctx := command.Context()
 
 	flags := command.Flags()
@@ -104,16 +105,16 @@ func rootHelp(command *cobra.Command, _ []string) {
 	if isRootCmd(command) && flags.Lookup("version") != nil {
 		if versionVal, err := flags.GetBool("version"); err == nil && versionVal {
 			_, _ = fmt.Fprint(iostream.Out(ctx), command.Annotations["versionInfo"])
-			return
+			return false
 		} else if err != nil {
 			iostream.ErrPrintln(ctx, err)
-			return
+			return false
 		}
 	}
 
 	if help, _ := flags.GetBool("help"); !help && !command.Runnable() && len(flags.Args()) > 0 {
 		nestedSuggest(command, flags.Args()[0])
-		return
+		return false
 	}
 
 	var md strings.Builder
@@ -187,6 +188,7 @@ func rootHelp(command *cobra.Command, _ []string) {
 	}
 
 	iostream.PrintMarkdown(ctx, md.String())
+	return true
 }
 
 // aliasesMarkdown renders a command's aliases as a comma-separated list of

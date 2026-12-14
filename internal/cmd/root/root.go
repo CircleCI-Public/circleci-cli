@@ -23,6 +23,7 @@
 package root
 
 import (
+	"context"
 	"os"
 	"strings"
 	"time"
@@ -362,10 +363,12 @@ func NewRootCmd(version string) *cobra.Command {
 		}
 	}
 
+	notice := &updateNotice{version: version}
+
 	// Help topics
 	var referenceCmd *cobra.Command
 	for _, ht := range helpTopics {
-		helpTopicCmd := newCmdHelpTopic(ht, initConfig)
+		helpTopicCmd := newCmdHelpTopic(ht, initConfig, notice)
 		cmd.AddCommand(helpTopicCmd)
 
 		// See bottom of the function for why we explicitly care about the reference cmd
@@ -385,6 +388,7 @@ func NewRootCmd(version string) *cobra.Command {
 	var updateNotifier *update.Notifier
 
 	cmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		notice.hooksRan = true
 		if err := validateInput(cmd, args); err != nil {
 			return err
 		}
@@ -398,21 +402,14 @@ func NewRootCmd(version string) *cobra.Command {
 		ctx := cmd.Context()
 		// PersistentPostRunE runs only when the command's RunE succeeded, so the
 		// notice never lands on top of an error and always follows all output.
-		if rel := updateNotifier.Finish(); rel != nil {
-			update.PrintReleaseNotice(ctx, update.EffectiveVersion(version), rel, installmethod.UpgradeCommand())
-		}
+		notice.finish(ctx, updateNotifier, true)
 		tc := cmdutil.GetTelemetry(ctx)
 		_ = tc.Close()
 		return nil
 	}
 
 	cmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
-		if cleanup, err := initConfig(cmd); err == nil {
-			cmdutil.RecordTelemetryNow(cmd)
-			cleanup()
-		}
-
-		rootHelp(cmd, args)
+		renderHelp(cmd, args, initConfig, notice)
 	})
 
 	cmd.SetUsageFunc(func(cmd *cobra.Command) error {
@@ -431,6 +428,41 @@ func NewRootCmd(version string) *cobra.Command {
 	}
 
 	return cmd
+}
+
+// renderHelp is the root help func.
+func renderHelp(cmd *cobra.Command, args []string, initConfig func(*cobra.Command) (func(), error), notice *updateNotice) {
+	var notifier *update.Notifier
+	if cleanup, err := initConfig(cmd); err == nil {
+		cmdutil.RecordTelemetryNow(cmd)
+		cleanup()
+		notifier = notice.startForHelp(cmd)
+	}
+
+	rendered := rootHelp(cmd, args)
+	notice.finish(cmd.Context(), notifier, rendered)
+}
+
+// updateNotice shows the update notice once per process, from the post-run or,
+// when help renders without the pre/post-run hooks, from the help func.
+type updateNotice struct {
+	version string
+	// hooksRan is set by the pre-run, whose post-run then prints the notice.
+	hooksRan bool
+}
+
+// startForHelp starts a check for help, unless the post-run will print one.
+func (u *updateNotice) startForHelp(cmd *cobra.Command) *update.Notifier {
+	if u.hooksRan {
+		return nil
+	}
+	return startUpdateNotifier(cmd, u.version)
+}
+
+func (u *updateNotice) finish(ctx context.Context, n *update.Notifier, show bool) {
+	if rel := n.Finish(); rel != nil && show {
+		update.PrintReleaseNotice(ctx, update.EffectiveVersion(u.version), rel, installmethod.UpgradeCommand())
+	}
 }
 
 // startUpdateNotifier launches the background update check for a normal command
