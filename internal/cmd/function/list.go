@@ -147,7 +147,7 @@ func runList(ctx context.Context, client *apiclient.Client, includePseudo, jsonO
 		table.Row(maybeEscape(e.Name, escape), e.LatestVersion, summarize(e.Description, escape))
 	}
 	iostream.PrintMarkdown(ctx, "# Published functions\n"+table.Render()+
-		"\nMissing a Function, or one falls short? `circleci feedback --type missing_function --function <name> \"<what you needed>\"`\n")
+		"\nMissing a Function, one falls short, or one failed? `circleci feedback --type missing_function --function <name> \"<what you needed>\"` (also function_gap, function_failed, function_declined, function_other)\n")
 	return nil
 }
 

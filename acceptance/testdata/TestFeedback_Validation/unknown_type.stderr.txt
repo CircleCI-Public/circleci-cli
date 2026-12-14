@@ -1,4 +1,4 @@
-error: --type must be missing_function or function_gap (got: "bug").
+error: --type must be one of missing_function, function_gap, function_failed, function_declined, function_other (got: "bug").
 
 Suggestions:
-  • Use missing_function when no Function does what you needed, function_gap when one falls short
+  • Use missing_function when no Function does what you needed, function_gap when one falls short, function_failed when it errored, function_declined when you used something else, function_other for anything else

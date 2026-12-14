@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -116,8 +117,8 @@ func NewFeedbackCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&tool, "tool", "", `CLI command or MCP tool the feedback is about (e.g. "run get")`)
-	cmd.Flags().StringVar(&reportType, "type", "", "Only for a Function: missing_function (none does what you needed) or function_gap (one falls short)")
-	cmd.Flags().StringVar(&function, "function", "", `Function the report is about, or the name you looked for (e.g. "setup-vercel")`)
+	cmd.Flags().StringVar(&reportType, "type", "", "Only for a Function: missing_function, function_gap, function_failed, function_declined or function_other")
+	cmd.Flags().StringVar(&function, "function", "", `Function the report is about, or the name you looked for (e.g. "setup-vercel"); optional for function_other`)
 	cmdutil.AddJSONFlag(cmd, &jsonOut)
 	cmdutil.AddJQFlag(cmd)
 
@@ -158,23 +159,22 @@ func validate(message, tool, reportType, function string) error {
 			WithSuggestions(`Pass only the command or tool name, e.g. --tool "run get"`).
 			WithExitCode(clierrors.ExitBadArguments)
 	}
-	if reportType != "" && reportType != apiclient.FeedbackTypeMissingFunction && reportType != apiclient.FeedbackTypeFunctionGap {
+	if reportType != "" && !slices.Contains(apiclient.FeedbackTypes, reportType) {
 		return clierrors.New("feedback.type_invalid", "Invalid report type",
-			fmt.Sprintf("--type must be %s or %s (got: %q).",
-				apiclient.FeedbackTypeMissingFunction, apiclient.FeedbackTypeFunctionGap, reportType)).
-			WithSuggestions("Use missing_function when no Function does what you needed, function_gap when one falls short").
+			fmt.Sprintf("--type must be one of %s (got: %q).", strings.Join(apiclient.FeedbackTypes, ", "), reportType)).
+			WithSuggestions("Use missing_function when no Function does what you needed, function_gap when one falls short, function_failed when it errored, function_declined when you used something else, function_other for anything else").
 			WithExitCode(clierrors.ExitBadArguments)
 	}
-	if reportType != "" && function == "" {
+	if reportType != "" && reportType != apiclient.FeedbackTypeFunctionOther && function == "" {
 		return clierrors.New("feedback.function_required", "Function name required",
-			"--type requires --function.").
+			fmt.Sprintf("--type requires --function, except for %s.", apiclient.FeedbackTypeFunctionOther)).
 			WithSuggestions("Name the Function, or the name you looked for, e.g. --function setup-vercel").
 			WithExitCode(clierrors.ExitBadArguments)
 	}
 	if reportType == "" && function != "" {
 		return clierrors.New("feedback.type_required", "Report type required",
 			"--function requires --type.").
-			WithSuggestions("Add --type missing_function or --type function_gap").
+			WithSuggestions("Add --type, one of: " + strings.Join(apiclient.FeedbackTypes, ", ")).
 			WithExitCode(clierrors.ExitBadArguments)
 	}
 	if n := utf8.RuneCountInString(function); n > maxFunctionNameLen {

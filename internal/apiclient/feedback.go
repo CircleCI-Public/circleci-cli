@@ -38,12 +38,26 @@ const (
 	FeedbackSourceCLIMCP = "cli_mcp"
 )
 
-// Feedback report types: no Function does what was needed, or a Function falls
-// short.
+// Feedback report types for a report about a Function: none does what was
+// needed, one falls short, one failed, one fit but was passed over, or anything
+// else.
 const (
-	FeedbackTypeMissingFunction = "missing_function"
-	FeedbackTypeFunctionGap     = "function_gap"
+	FeedbackTypeMissingFunction  = "missing_function"
+	FeedbackTypeFunctionGap      = "function_gap"
+	FeedbackTypeFunctionFailed   = "function_failed"
+	FeedbackTypeFunctionDeclined = "function_declined"
+	FeedbackTypeFunctionOther    = "function_other"
 )
+
+// FeedbackTypes is every report type the endpoint accepts, in the order they
+// are documented.
+var FeedbackTypes = []string{
+	FeedbackTypeMissingFunction,
+	FeedbackTypeFunctionGap,
+	FeedbackTypeFunctionFailed,
+	FeedbackTypeFunctionDeclined,
+	FeedbackTypeFunctionOther,
+}
 
 // FeedbackReport is the body of POST /api/v3/tool/send-feedback. The endpoint
 // rejects unknown members, so nothing outside this shape may be sent.
