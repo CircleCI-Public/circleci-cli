@@ -33,6 +33,7 @@ const (
 	agentClaudeCode = "claude-code"
 	agentCodex      = "codex"
 	agentCopilotCLI = "copilot-cli"
+	agentCursor     = "cursor"
 	agentGeminiCLI  = "gemini-cli"
 	agentMCP        = "mcp"
 	agentOpencode   = "opencode"
@@ -103,6 +104,10 @@ var (
 		// OpenCode — https://github.com/anomalyco/opencode
 		// OPENCODE: https://github.com/anomalyco/opencode/blob/fde201c286a83ff32dda9b41d61d734a4449fe70/packages/opencode/src/index.ts#L78-L80
 		"OPENCODE": agentOpencode,
+
+		// Cursor (Grok Build) desktop agent
+		// CURSOR_AGENT: https://docs.grok.com/build/agents-window/agent/tools/terminal.md
+		"CURSOR_AGENT": agentCursor,
 
 		// Anthropic Claude Code — https://docs.anthropic.com/en/docs/agents-and-tools/claude-code/overview
 		// CLAUDECODE: https://code.claude.com/docs/en/env-vars (CLAUDECODE section)
