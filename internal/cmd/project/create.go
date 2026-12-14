@@ -56,10 +56,8 @@ func newCreateCmd() *cobra.Command {
 			`),
 		},
 		Long: heredoc.Doc(`
-			Create a new CircleCI project in the given organization.
-
-			The name and --org are prompted for in a terminal; otherwise the name defaults
-			to the current repository and --org is required.
+			Create a new CircleCI project. --org is prompted for in a terminal, required otherwise.
+			In a CircleCI-native org, 'circleci onboard --scan' also adds the pipeline and trigger.
 
 			JSON fields: id, slug, name, organization_name, organization_slug, organization_id, vcs_provider, vcs_default_branch, vcs_url
 		`),
@@ -209,6 +207,13 @@ func runProjectCreate(ctx context.Context, client *apiclient.Client, vcs, org, n
 
 	pipelinesURL, _ := cmdutil.RunSlugURL(appURL, out.Slug)
 	printCreatedProject(ctx, out, pipelinesURL)
+	// A CircleCI-native project builds nothing until it has a pipeline definition
+	// and a trigger. Say so, rather than leave the user to find out from a push
+	// that starts nothing. A classic project builds .circleci/config.yml as is.
+	if vcs == "circleci" {
+		iostream.ErrPrintf(ctx, "This project has no pipeline yet. To add one and its trigger, run 'circleci onboard --scan' in the repository,\n")
+		iostream.ErrPrintf(ctx, "or 'circleci pipeline create' then 'circleci project trigger create'.\n")
+	}
 	return nil
 }
 

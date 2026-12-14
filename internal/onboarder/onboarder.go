@@ -62,6 +62,11 @@ const (
 // push, which is what onboard sets up.
 const allPushesPreset = "all-pushes"
 
+// defaultConfigFile is where onboard looks for, and writes, the pipeline config
+// when --config-file is not given. Pipeline definitions record it relative to the
+// repository root, always with forward slashes.
+const defaultConfigFile = ".circleci/config.yml"
+
 // Telemetry attributes recorded on the command_invocation event, one per step of
 // the flow. Each step happens at most once per run, which is what makes them
 // attributes of the invocation rather than events in their own right.
@@ -123,6 +128,20 @@ type Options struct {
 	// for when empty and the session is interactive. Only read when the org has
 	// no Forgejo connection yet.
 	Forgejo forgejoconn.Options
+	// ConfigFile is the pipeline config the first pipeline definition builds from,
+	// relative to the repository root. Empty means defaultConfigFile, which is
+	// generated when missing; any other path must already exist. Not to be
+	// confused with ConfigPath, which is the CLI's own settings file.
+	ConfigFile string
+}
+
+// configFile returns the pipeline config path the definition records, in the
+// slash-separated, repository-relative form the API expects.
+func (o Options) configFile() string {
+	if o.ConfigFile == "" {
+		return defaultConfigFile
+	}
+	return o.ConfigFile
 }
 
 // Run generates a starter config for a repository when it has none, and ensures
@@ -186,15 +205,24 @@ func Run(ctx context.Context, dir string, opts Options) error {
 		).WithExitCode(clierrors.ExitBadArguments)
 	}
 
-	if err := displayPreamble(ctx, dir); err != nil {
+	// Resolved before the preamble, so the preamble can say whether the config will
+	// be used or written, and a bad --config-file fails before anything is asked.
+	opts.ConfigFile, err = resolveConfigFile(dir, opts.ConfigFile)
+	if err != nil {
+		return err
+	}
+	configPath := filepath.Join(dir, filepath.FromSlash(opts.ConfigFile))
+	_, statErr := os.Stat(configPath)
+	configExists := statErr == nil
+
+	if err := displayPreamble(ctx, dir, opts.ConfigFile, configExists); err != nil {
 		return err
 	}
 
 	// A nil scan result yields the generic starter template. Onboard does not scan
 	// the repository: the config only has to be valid enough for the first pipeline
 	// to run, and `circleci config generate` is where stack detection belongs.
-	configPath := filepath.Join(dir, ".circleci", "config.yml")
-	if _, err := os.Stat(configPath); err == nil {
+	if configExists {
 		iostream.Printf(ctx, "%s Using existing config at %s\n",
 			iostream.SymbolOK(ctx), configPath)
 	} else if err := configgen.Generate(ctx, dir, nil); err != nil {
@@ -208,6 +236,68 @@ func Run(ctx context.Context, dir string, opts Options) error {
 	cmdutil.SetTelemetryProp(ctx, propSignup, string(signupResult.Outcome))
 
 	return postSignupGuidance(ctx, dir, opts)
+}
+
+// resolveConfigFile turns --config-file into the repository-relative, slash-
+// separated path a pipeline definition records. An empty value is the default
+// location, which onboard generates a config at when it is missing. An explicit
+// path is the user saying "I already have one", so it must exist and must be
+// inside the repository: the pipeline reads it from the repository, not from disk.
+func resolveConfigFile(dir, configFile string) (string, error) {
+	if configFile == "" {
+		return defaultConfigFile, nil
+	}
+
+	abs := configFile
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(dir, filepath.FromSlash(configFile))
+	}
+	if info, err := os.Stat(abs); err != nil || info.IsDir() {
+		return "", clierrors.New(
+			"onboard.config_file_not_found",
+			"Config file not found",
+			fmt.Sprintf("No config file exists at %q.", configFile),
+		).WithSuggestions(
+			"Pass the path relative to the repository root",
+			"Omit --config-file to use .circleci/config.yml, generating a starter config if it is missing",
+		).WithExitCode(clierrors.ExitBadArguments)
+	}
+
+	// Compare real paths: the checkout and the file can be reached through
+	// different symlinks (on macOS, /var is /private/var), and so can a file
+	// that only appears to be inside the repository.
+	rel, err := relInside(dir, abs)
+	if err != nil {
+		return "", clierrors.New(
+			"onboard.config_file_outside_repo",
+			"Config file outside the repository",
+			fmt.Sprintf("%q is not a file inside the repository at %q.", configFile, dir),
+		).WithSuggestions(
+			"Pass a path relative to the repository root, e.g. --config-file ci/config.yml",
+		).WithExitCode(clierrors.ExitBadArguments)
+	}
+	return filepath.ToSlash(rel), nil
+}
+
+// relInside returns path relative to dir after resolving symlinks in both, and
+// an error when path is not inside dir.
+func relInside(dir, path string) (string, error) {
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	realPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(realDir, realPath)
+	if err != nil {
+		return "", err
+	}
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", errors.New("path is outside the directory")
+	}
+	return rel, nil
 }
 
 // repoDir returns the root of the repository containing dir, and "" when dir is
@@ -297,7 +387,7 @@ func postSignupGuidance(ctx context.Context, dir string, opts Options) error {
 		if selectedOrg.VCSType != "circleci" {
 			cmdutil.SetTelemetryProp(ctx, propProjectSetup, notApplicable)
 			cmdutil.SetTelemetryProp(ctx, propForgejo, notApplicable)
-			followClassicProject(ctx, client, appURL, vcs, orgName, name)
+			followClassicProject(ctx, client, appURL, vcs, orgName, name, opts.configFile())
 			return nil
 		}
 
@@ -648,11 +738,11 @@ func setupFirstPipeline(ctx context.Context, client *apiclient.Client, appURL st
 	if repoID == "" {
 		// No external ID, so there is nothing to attach a definition to.
 		cmdutil.SetTelemetryProp(ctx, propProjectSetup, "skipped_no_repo_id")
-		printManualPipelineGuidance(ctx)
+		printManualPipelineGuidance(ctx, opts.configFile())
 		return nil
 	}
 
-	def, err := ensurePipelineDefinition(ctx, client, p, proj.ID, proj.Name, repoID, remote.FullName())
+	def, err := ensurePipelineDefinition(ctx, client, p, proj.ID, proj.Name, repoID, remote.FullName(), opts.configFile())
 	if err != nil {
 		cmdutil.SetTelemetryProp(ctx, propProjectSetup, "pipeline_definition_failed")
 		return clierrors.New("onboard.pipeline_definition_failed",
@@ -678,7 +768,7 @@ func setupFirstPipeline(ctx context.Context, client *apiclient.Client, appURL st
 	}
 
 	cmdutil.SetTelemetryProp(ctx, propProjectSetup, "created")
-	printPipelineReadyGuidance(ctx)
+	printPipelineReadyGuidance(ctx, opts.configFile())
 	return nil
 }
 
@@ -689,7 +779,7 @@ func ensurePipelineDefinition(
 	ctx context.Context,
 	client *apiclient.Client,
 	p provider.Provider,
-	projectID, name, repoID, repoFullName string,
+	projectID, name, repoID, repoFullName, configFile string,
 ) (*apiclient.PipelineDefinition, error) {
 	defs, err := client.ListPipelineDefinitions(ctx, projectID)
 	if err != nil {
@@ -710,7 +800,7 @@ func ensurePipelineDefinition(
 		ConfigProvider:       p.Name,
 		ConfigRepoID:         repoID,
 		ConfigRepoFullName:   repoFullName,
-		ConfigFilePath:       ".circleci/config.yml",
+		ConfigFilePath:       configFile,
 		CheckoutProvider:     p.Name,
 		CheckoutRepoID:       repoID,
 		CheckoutRepoFullName: repoFullName,
@@ -948,13 +1038,17 @@ func printUnclaimedHost(ctx context.Context, fullName string) {
 // printPipelineReadyGuidance prints the happy-path next steps once the pipeline
 // definition and trigger have been created. The pipelines URL is not repeated
 // here; the caller has already printed it alongside the project details.
-func printPipelineReadyGuidance(ctx context.Context) {
+func printPipelineReadyGuidance(ctx context.Context, configFile string) {
 	// Stage the whole directory rather than just config.yml: info.yml records the
 	// project's ID, and that ID is not recoverable from its name — no API maps one
 	// to the other. Committing it is what lets a fresh clone, a teammate, or a
 	// later onboard run find this project instead of colliding with it.
 	iostream.Printf(ctx, "\nYour project is ready! Next steps:\n")
-	iostream.Printf(ctx, "  1. git add .circleci/\n")
+	add := ".circleci/"
+	if !strings.HasPrefix(configFile, add) {
+		add += " " + configFile
+	}
+	iostream.Printf(ctx, "  1. git add %s\n", add)
 	iostream.Printf(ctx, "  2. git commit -m \"Add CircleCI config\"\n")
 	iostream.Printf(ctx, "  3. git push\n")
 	iostream.Printf(ctx, "\nPushing will trigger your first pipeline.\n")
@@ -963,8 +1057,8 @@ func printPipelineReadyGuidance(ctx context.Context) {
 // printManualPipelineGuidance is the fallback when the pipeline definition or
 // trigger could not be created. The project exists, so point the user at the
 // commands that finish the job.
-func printManualPipelineGuidance(ctx context.Context) {
-	iostream.Printf(ctx, "\nCommit .circleci/config.yml. After your project is connected in CircleCI, pushing will start your first pipeline.\n")
+func printManualPipelineGuidance(ctx context.Context, configFile string) {
+	iostream.Printf(ctx, "\nCommit %s. After your project is connected in CircleCI, pushing will start your first pipeline.\n", configFile)
 	iostream.Printf(ctx, "To set up a trigger now, run 'circleci pipeline create' then 'circleci project trigger create'.\n")
 }
 
@@ -998,7 +1092,15 @@ func followProject(ctx context.Context, client *apiclient.Client, proj *apiclien
 	cmdutil.SetTelemetryProp(ctx, propProjectFollow, "followed")
 }
 
-func followClassicProject(ctx context.Context, client *apiclient.Client, appURL, vcs, orgName, repoName string) {
+// configFile only matters when it is not the default: onboard records a config
+// path in a pipeline definition, and a classic organization has none, so a
+// --config-file is reported as unused rather than silently dropped.
+func followClassicProject(ctx context.Context, client *apiclient.Client, appURL, vcs, orgName, repoName, configFile string) {
+	if configFile != defaultConfigFile {
+		iostream.ErrPrintf(ctx, "%s onboard sets a config path only for CircleCI-native projects, so %s was not recorded.\n",
+			iostream.SymbolWarn(ctx), configFile)
+	}
+
 	if err := client.FollowProject(ctx, vcs, orgName, repoName); err != nil {
 		iostream.ErrPrintf(ctx, "%s Could not connect project: %s\n", iostream.SymbolWarn(ctx), err)
 		cmdutil.SetTelemetryProp(ctx, propProjectFollow, "failed")
@@ -1092,16 +1194,21 @@ func resolveMode(ctx context.Context, opts Options) (mode, error) {
 // is skipped in non-interactive sessions (no TTY, CI=true, or
 // CIRCLE_NO_INTERACTIVE set), in which case the caller continues without
 // user input.
-func displayPreamble(ctx context.Context, dir string) error {
+func displayPreamble(ctx context.Context, dir, configFile string, configExists bool) error {
 	if !iostream.IsInteractive(ctx) {
 		return nil
+	}
+
+	configStep := "Generate a starter " + configFile
+	if configExists {
+		configStep = "Use your existing " + configFile
 	}
 
 	model := ui.NewPreambleModel(
 		"circleci onboard will:",
 		dir,
 		[]string{
-			"Generate a starter .circleci/config.yml",
+			configStep,
 			"Sign you up for CircleCI",
 			"Create your project and connect your repository",
 			"Set up your first pipeline trigger",

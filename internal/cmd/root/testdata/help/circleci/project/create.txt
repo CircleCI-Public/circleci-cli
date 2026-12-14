@@ -33,10 +33,8 @@ Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `ci
 
 ## Details
 
-Create a new CircleCI project in the given organization.
-
-The name and --org are prompted for in a terminal; otherwise the name defaults
-to the current repository and --org is required.
+Create a new CircleCI project. --org is prompted for in a terminal, required otherwise.
+In a CircleCI-native org, 'circleci onboard --scan' also adds the pipeline and trigger.
 
 JSON fields: id, slug, name, organization_name, organization_slug, organization_id, vcs_provider, vcs_default_branch, vcs_url
 

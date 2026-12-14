@@ -1,0 +1,5 @@
+error: No config file exists at "ci/missing.yml".
+
+Suggestions:
+  • Pass the path relative to the repository root
+  • Omit --config-file to use .circleci/config.yml, generating a starter config if it is missing

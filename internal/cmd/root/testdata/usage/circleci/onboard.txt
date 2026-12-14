@@ -2,6 +2,7 @@ Usage:  circleci onboard [path] [flags]
 
 Flags:
       --checkout-audience string     Audience of the bot's CircleCI checkout integration
+      --config-file string           existing pipeline config, relative to the repo root (default: .circleci/config.yml)
       --connection-audience string   Audience of the bot's CircleCI connection integration
   -H, --header stringArray           Request header for Forgejo, "Name: Value" (repeatable, max 10)
   -h, --help                         help for onboard
