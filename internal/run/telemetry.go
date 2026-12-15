@@ -76,6 +76,16 @@ func RecordWorkflowTelemetry(ctx context.Context, wf *apiclient.WorkflowV3) {
 	cmdutil.SetEnum(ctx, "workflow_status", TelemetryStatus(wf.Phase, wf.Outcome, wf.CurrentOutcome), telemetryStatuses...)
 }
 
+// RecordJobTelemetry records the hashed run, workflow and project identifiers
+// of a job on the current invocation's event, so a read of the job's details or
+// output joins with workflow get and the run commands. A job's pipeline ID is
+// its run's ID.
+func RecordJobTelemetry(ctx context.Context, j *apiclient.JobV3) {
+	cmdutil.SetHashedID(ctx, "run_id_hash", j.PipelineID)
+	cmdutil.SetHashedID(ctx, "workflow_id_hash", j.WorkflowID)
+	cmdutil.SetHashedID(ctx, "project_id_hash", j.ProjectID)
+}
+
 // RecordRunFinalStatus records how a watched run ended: succeeded, failed or
 // canceled. Any other value records nothing.
 func RecordRunFinalStatus(ctx context.Context, status string) {

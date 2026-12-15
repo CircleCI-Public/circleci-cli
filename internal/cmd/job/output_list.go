@@ -40,6 +40,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/httpcl"
+	"github.com/CircleCI-Public/circleci-cli/internal/run"
 	"github.com/CircleCI-Public/circleci-cli/internal/termrender"
 )
 
@@ -132,7 +133,8 @@ func newOutputListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runOutputList(ctx, client, jobID, execution, tail, jsonOut)
+			cmdutil.SetHashedID(ctx, "job_id_hash", jobID)
+			return runOutputList(ctx, client, jobID, execution, tail, jsonOut, true)
 		},
 	}
 
@@ -148,13 +150,17 @@ func newOutputListCmd() *cobra.Command {
 // output list" does. It is exported so interactive callers (e.g. "circleci run
 // get") can reuse the same full report without duplicating the fetch/render
 // logic. tail bounds how many lines of each step are shown in the rendered view
-// (0 for all); DefaultStepOutputTail is the command's default.
+// (0 for all); DefaultStepOutputTail is the command's default. It records no
+// telemetry.
 func OutputList(ctx context.Context, client *apiclient.Client, jobID uuid.UUID, execution, tail int, jsonOut bool) error {
-	return runOutputList(ctx, client, jobID, execution, tail, jsonOut)
+	return runOutputList(ctx, client, jobID, execution, tail, jsonOut, false)
 }
 
-func runOutputList(ctx context.Context, client *apiclient.Client, jobID uuid.UUID, execution, tail int, jsonOut bool) error {
-	data, err := fetchOutputList(ctx, client, jobID, execution)
+func runOutputList(ctx context.Context, client *apiclient.Client, jobID uuid.UUID, execution, tail int, jsonOut, recordTelemetry bool) error {
+	job, data, err := fetchOutputList(ctx, client, jobID, execution)
+	if recordTelemetry && job != nil {
+		run.RecordJobTelemetry(ctx, job)
+	}
 	if err != nil {
 		return err
 	}
@@ -168,16 +174,18 @@ func runOutputList(ctx context.Context, client *apiclient.Client, jobID uuid.UUI
 }
 
 // fetchOutputList loads one execution's steps and their replayed output into the
-// output-list struct. Shared by runOutputList and OutputListMarkdown.
-func fetchOutputList(ctx context.Context, client *apiclient.Client, jobID uuid.UUID, execution int) (*jobOutputList, error) {
+// output-list struct. Shared by runOutputList and OutputListMarkdown. The job is
+// returned once it has been fetched, even when a later step fails, so the
+// command can still record which job it read.
+func fetchOutputList(ctx context.Context, client *apiclient.Client, jobID uuid.UUID, execution int) (*apiclient.JobV3, *jobOutputList, error) {
 	job, err := client.GetJobV3(ctx, jobID)
 	if err != nil {
-		return nil, cmdutil.APIErr(err, jobID.String(), "job.not_found", "No job found for %q.")
+		return nil, nil, cmdutil.APIErr(err, jobID.String(), "job.not_found", "No job found for %q.")
 	}
 
 	steps, err := executionSteps(job, execution)
 	if err != nil {
-		return nil, err
+		return job, nil, err
 	}
 
 	items := make([]stepOutputItem, len(steps))
@@ -205,18 +213,18 @@ func fetchOutputList(ctx context.Context, client *apiclient.Client, jobID uuid.U
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return nil, cmdutil.APIErr(err, jobID.String(), "job.output_error",
+		return job, nil, cmdutil.APIErr(err, jobID.String(), "job.output_error",
 			"Failed to fetch step output for job %q.")
 	}
 
-	return &jobOutputList{ID: job.ID, Name: job.Name, Execution: execution, Steps: items}, nil
+	return job, &jobOutputList{ID: job.ID, Name: job.Name, Execution: execution, Steps: items}, nil
 }
 
 // OutputListMarkdown fetches one execution's step output and returns it as
 // markdown (the same content printOutputList pages), for the interactive run-get
 // flow's in-flow "full job report" pager.
 func OutputListMarkdown(ctx context.Context, client *apiclient.Client, jobID uuid.UUID, execution, tail int) (string, error) {
-	data, err := fetchOutputList(ctx, client, jobID, execution)
+	_, data, err := fetchOutputList(ctx, client, jobID, execution)
 	if err != nil {
 		return "", err
 	}

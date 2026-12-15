@@ -37,6 +37,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	cmdrun "github.com/CircleCI-Public/circleci-cli/internal/cmd/run"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
+	runpkg "github.com/CircleCI-Public/circleci-cli/internal/run"
 )
 
 func newRunsCmd() *cobra.Command {
@@ -157,6 +158,7 @@ func runLatestFailureReport(ctx context.Context, client *apiclient.Client) error
 	}
 
 	r := &runs[0]
+	runpkg.RecordRunTelemetry(ctx, r)
 	e := toEntry(r, cmdutil.RepoSlug(r.RepositoryURL), projectIDString(r.ProjectID))
 	project := e.Project
 	if project == "" {

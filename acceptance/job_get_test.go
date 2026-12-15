@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/golden"
 
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
@@ -34,8 +35,10 @@ import (
 )
 
 const (
-	testJobID     = "8e50c384-0083-43d0-bc8f-93f0db589d6b"
-	testProjectID = "3936b1ba-3289-44a2-96d8-d0b4fe366795"
+	testJobID         = "8e50c384-0083-43d0-bc8f-93f0db589d6b"
+	testProjectID     = "3936b1ba-3289-44a2-96d8-d0b4fe366795"
+	testJobWorkflowID = "c266c3a7-0dad-459a-aa7b-dd13e005b9a0"
+	testJobRunID      = "682142f3-f35d-4c94-adf7-d855321716e4"
 )
 
 func setupJobGetFake(t *testing.T) (*fakes.CircleCI, *testenv.TestEnv) {
@@ -51,8 +54,8 @@ func setupJobGetFake(t *testing.T) (*fakes.CircleCI, *testenv.TestEnv) {
 		StartedAt:  "2026-05-19T20:29:13.938Z",
 		EndedAt:    "2026-05-19T20:29:22.564Z",
 		ProjectID:  testProjectID,
-		PipelineID: "682142f3-f35d-4c94-adf7-d855321716e4",
-		WorkflowID: "c266c3a7-0dad-459a-aa7b-dd13e005b9a0",
+		PipelineID: testJobRunID,
+		WorkflowID: testJobWorkflowID,
 		UserID:     "206f4e13-bac7-48c2-aedf-ebdd8282fba8",
 		Executions: [][]fakes.JobStep{
 			{
@@ -77,6 +80,7 @@ func setupJobGetFake(t *testing.T) (*fakes.CircleCI, *testenv.TestEnv) {
 
 func TestJobGet(t *testing.T) {
 	fake, env := setupJobGetFake(t)
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -87,6 +91,44 @@ func TestJobGet(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
 	assert.Check(t, golden.String(normalizeAppHost(result.Stdout, fake.URL()), t.Name()+".txt"))
+
+	t.Run("records job telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["job_id_hash"], sha256Hex(testJobID)))
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(testJobRunID)))
+		assert.Check(t, cmp.Equal(props["workflow_id_hash"], sha256Hex(testJobWorkflowID)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(testProjectID)))
+		for _, key := range []string{"run_status", "workflow_status"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+	})
+}
+
+// A failed lookup still records job_id_hash, the hash of the ID the user gave,
+// but nothing read from the job.
+func TestJobGet_Telemetry_NotFound(t *testing.T) {
+	const unknownJobID = "d0000000-0000-4000-8000-0000000000ff"
+	fake := fakes.NewCircleCI(t)
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"job", "get", unknownJobID},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 5), "stderr: %s", result.Stderr) // ExitNotFound
+	props := awaitCommandProps(t, segment)
+	assert.Check(t, cmp.Equal(props["job_id_hash"], sha256Hex(unknownJobID)))
+	for _, key := range []string{"workflow_id_hash", "project_id_hash"} {
+		_, ok := props[key]
+		assert.Check(t, !ok, "%s must be absent: %v", key, props)
+	}
 }
 
 func TestJobGet_JSON(t *testing.T) {

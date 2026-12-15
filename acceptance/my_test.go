@@ -269,6 +269,7 @@ func TestMyRuns_FailureReport(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -280,6 +281,15 @@ func TestMyRuns_FailureReport(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 0))
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
 	assert.Check(t, cmp.Equal(result.Stderr, ""))
+
+	t.Run("records run telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(failingRunID)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(projectID)))
+		assert.Check(t, cmp.Equal(props["branch_hash"], sha256Hex(projectID+":feature")))
+		assert.Check(t, cmp.Equal(props["commit_sha_hash"], sha256Hex("deadbeef12345678")))
+		assert.Check(t, cmp.Equal(props["run_status"], "in_progress"))
+	})
 }
 
 // TestMyRuns_FailureReport_NoFailedRuns says so on stderr and exits 0 when none
