@@ -110,6 +110,11 @@ type stateData struct {
 	// ("circleci-testsuite"), because each managed extension is versioned and
 	// checked independently of the CLI and of every other extension.
 	CheckedExtensionUpdatesAt map[string]time.Time `yaml:"checked_extension_updates_at,omitempty"`
+	// CheckedPrivacyOptoutAt records, per account, when the CLI established
+	// whether any org the account belongs to enforces the privacy opt-out (see
+	// internal/orgoptout). The key identifies the host and token, never the
+	// token itself.
+	CheckedPrivacyOptoutAt map[string]time.Time `yaml:"checked_privacy_optout_at,omitempty"`
 }
 
 // Release is the newest release recorded by the last successful update check.
@@ -145,6 +150,21 @@ func (s *State) SetCheckedExtensionUpdateAt(binaryName string, t time.Time) {
 		s.data.CheckedExtensionUpdatesAt = make(map[string]time.Time, 1)
 	}
 	s.data.CheckedExtensionUpdatesAt[binaryName] = t
+}
+
+// CheckedPrivacyOptoutAt reports when the privacy opt-out check last completed
+// for the account identified by key. The zero value means it never has.
+func (s *State) CheckedPrivacyOptoutAt(key string) time.Time {
+	return s.data.CheckedPrivacyOptoutAt[key]
+}
+
+// SetCheckedPrivacyOptoutAt records that the privacy opt-out check completed for
+// the account identified by key.
+func (s *State) SetCheckedPrivacyOptoutAt(key string, t time.Time) {
+	if s.data.CheckedPrivacyOptoutAt == nil {
+		s.data.CheckedPrivacyOptoutAt = make(map[string]time.Time, 1)
+	}
+	s.data.CheckedPrivacyOptoutAt[key] = t
 }
 
 // LoadState reads the state file at path under a shared advisory lock, mirroring

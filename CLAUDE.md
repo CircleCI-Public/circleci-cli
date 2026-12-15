@@ -234,6 +234,9 @@ internal/
 ├── onboarder/            Orchestrates the local onboarding flow.
 ├── orbinit/              Scaffolds a new orb project from the Orb-Template repo.
 ├── org/                  Shared organization operations (slug/ID resolution).
+├── orgoptout/            Once per account, in the receive-telemetry subprocess: if the user
+│                         belongs to an org that enforces the privacy opt-out, stores telemetry
+│                         off in their config. The completed check is recorded in state.yml.
 ├── pack/                 Merges a directory tree of YAML files into one document.
 ├── preflight/            Snapshots the working tree to a cci/preflight/<uuid> branch (go-git,
 │                         never touching HEAD/index), watches the run the push
@@ -340,7 +343,7 @@ through `iostream.Streams`.
 | `TERM` | `TERM=dumb` disables color — except inside CircleCI (see `CIRCLECI` above) | `iostream` |
 | `XDG_CONFIG_HOME` | Config dir base (default `~/.config`) → `<base>/circleci/config.yml` | `config` |
 | `XDG_DATA_HOME` | Data dir base (default `~/.local/share`) → `<base>/circleci/extensions` | `config` |
-| `XDG_STATE_HOME` | State dir base → `<base>/circleci/state.yml` (update-check bookkeeping) and `<base>/circleci/extension-references/` (registry command references for official extensions not yet installed). When unset: `%LocalAppData%\circleci` on Windows, else `~/.local/state/circleci` — mirrors GitHub CLI's `config.StateDir` | `config` |
+| `XDG_STATE_HOME` | State dir base → `<base>/circleci/state.yml` (update-check and privacy opt-out check bookkeeping) and `<base>/circleci/extension-references/` (registry command references for official extensions not yet installed). When unset: `%LocalAppData%\circleci` on Windows, else `~/.local/state/circleci` — mirrors GitHub CLI's `config.StateDir` | `config` |
 
 **Set by the CLI for child processes — read these, don't set them:**
 

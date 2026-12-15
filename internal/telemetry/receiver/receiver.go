@@ -23,6 +23,8 @@
 package receiver
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +33,8 @@ import (
 	"time"
 
 	"github.com/segmentio/analytics-go/v3"
+
+	"github.com/CircleCI-Public/circleci-cli/internal/orgoptout"
 )
 
 const (
@@ -41,16 +45,57 @@ const (
 
 	// shutdownTimeout bounds how long Close keeps retrying a failed upload.
 	shutdownTimeout = 5 * time.Second
+
+	// optoutCheckTimeout bounds the privacy opt-out check, which reads the
+	// settings of every org the user belongs to. Running out of time drops the
+	// events, as any check that cannot finish does, and the next invocation
+	// tries again.
+	optoutCheckTimeout = 30 * time.Second
 )
 
-func Receive(in io.Reader) (err error) {
+// Payload is what the CLI writes to this subprocess's stdin: the buffered events
+// and what the privacy opt-out check needs.
+type Payload struct {
+	Events []analytics.Track `json:"events"`
+	// OptoutCheck, when set, identifies the account the invocation ran as. The
+	// events are sent only if orgoptout allows it.
+	OptoutCheck *orgoptout.Request `json:"optout_check,omitempty"`
+}
+
+// Receive reads a Payload from in and forwards its events to Segment, unless
+// the privacy opt-out check withholds them. A bare JSON array of events, the form
+// earlier releases wrote, is still accepted: a parent and child of different
+// versions can meet while the binary is being replaced.
+func Receive(in io.Reader) error {
+	return receive(in, orgoptout.Checker{})
+}
+
+func receive(in io.Reader, checker orgoptout.Checker) (err error) {
 	writeKey := os.Getenv(EnvWriteKey)
 	endpoint := os.Getenv(EnvTelemetryEndpoint)
 
-	var messages []analytics.Track
-	err = json.NewDecoder(in).Decode(&messages)
+	data, err := io.ReadAll(in)
 	if err != nil {
 		return err
+	}
+	var payload Payload
+	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '[' {
+		err = json.Unmarshal(trimmed, &payload.Events)
+	} else {
+		err = json.Unmarshal(data, &payload)
+	}
+	if err != nil {
+		return err
+	}
+	messages := payload.Events
+
+	if payload.OptoutCheck != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), optoutCheckTimeout)
+		allowed := checker.Allowed(ctx, *payload.OptoutCheck)
+		cancel()
+		if !allowed {
+			return nil
+		}
 	}
 
 	if writeKey == "" {

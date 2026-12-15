@@ -53,6 +53,9 @@ func TestExtensionTelemetry(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.ExtensionRegistryURL = registry.URL()
+	// Telemetry is on with a token, so the privacy opt-out check asks the API
+	// which orgs the user belongs to: a fake, not circleci.com.
+	env.CircleCIURL = fakes.NewCircleCI(t, testToken).URL()
 
 	const extName = "testextension"
 	registry.WithExtension(t,
@@ -464,6 +467,7 @@ func TestExtensionTelemetry(t *testing.T) {
 		// finds only the binary on PATH.
 		unmanaged := testenv.New(t)
 		unmanaged.Token = testToken
+		unmanaged.CircleCIURL = env.CircleCIURL
 		result, props, tmp := runIn(t, unmanaged, testBinaryDir, "", extName, "telemetry", "send", onePayload)
 		assert.Check(t, cmp.Equal(result.ExitCode, 0))
 		assert.Check(t, cmp.Equal(props["extension_attributes_status"], "not_supported"))

@@ -44,6 +44,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/telemetry"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
 	testenv "github.com/CircleCI-Public/circleci-cli/internal/testing/env"
+	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakes"
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/fakesegment"
 )
 
@@ -84,6 +85,10 @@ func TestSettingListJSON_WithToken(t *testing.T) {
 	t.Cleanup(fsSrv.Close)
 	env.Extra["CIRCLE_TELEMETRY_ENDPOINT"] = fsSrv.URL
 	env.Token = "testtoken123"
+	// Telemetry is on with a token, so the privacy opt-out check asks the API
+	// which orgs the user belongs to: a fake, not circleci.com.
+	fake := fakes.NewCircleCI(t, env.Token)
+	env.CircleCIURL = fake.URL()
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -96,7 +101,9 @@ func TestSettingListJSON_WithToken(t *testing.T) {
 	var out map[string]any
 	assert.NilError(t, json.Unmarshal([]byte(result.Stdout), &out))
 	assert.Check(t, cmp.Equal(out["token_set"], true))
-	assert.Check(t, golden.String(result.Stdout, t.Name()+".json"))
+	// The fake's port differs on every run.
+	stdout := strings.ReplaceAll(result.Stdout, fake.URL(), "http://fake-circleci")
+	assert.Check(t, golden.String(stdout, t.Name()+".json"))
 	waitForInvocations(t, fs, 1)
 }
 

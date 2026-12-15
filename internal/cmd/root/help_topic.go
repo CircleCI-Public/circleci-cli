@@ -255,6 +255,13 @@ var helpTopics = []helpTopic{
 		long: heredoc.Doc(`
 			circleci collects telemetry to help us understand how the CLI is being used and to improve it.
 
+			Turn it off with 'circleci setting set telemetry off', or by setting CIRCLE_NO_TELEMETRY,
+			DO_NOT_TRACK or NO_ANALYTICS.
+
+			If you belong to an organization that enforces the privacy opt-out ("Third-party tracking" in
+			the organization's Privacy settings), circleci turns telemetry off for you: the first time it
+			runs with your token it checks your organizations, and sends nothing until it has.
+
 			To learn more about what data is collected, how it is used, and how to opt out, see:
 			<https://circleci.com/docs/guides/toolkit/circleci-cli/#telemetry>
 		`),

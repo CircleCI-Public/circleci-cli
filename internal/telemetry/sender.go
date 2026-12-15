@@ -32,6 +32,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/segmentio/analytics-go/v3"
 	"github.com/shirou/gopsutil/v4/host"
+
+	"github.com/CircleCI-Public/circleci-cli/internal/orgoptout"
 )
 
 // SegmentKey is the Segment write key for CircleCI.
@@ -62,6 +64,11 @@ type Config struct {
 	// Endpoint is the Segment endpoint, and is optional, defaulting to segment io.
 	// This is normally only set for testing.
 	Endpoint string
+
+	// OptoutCheck, when set, has the receive-telemetry subprocess check, once
+	// per account, whether the user belongs to an org that enforces the privacy
+	// opt-out, and if so turn telemetry off instead of sending.
+	OptoutCheck *orgoptout.Request
 
 	// TestDestination, when non-nil, is added as an event destination. It lets
 	// tests record events and assert on them synchronously without spawning a
@@ -130,6 +137,7 @@ func NewSender(ctx context.Context, cfg Config) (_ *Sender, err error) {
 			bin:      cfg.Binary,
 			writeKey: cfg.WriteKey,
 			endpoint: cfg.Endpoint,
+			optout:   cfg.OptoutCheck,
 		})
 	}
 
