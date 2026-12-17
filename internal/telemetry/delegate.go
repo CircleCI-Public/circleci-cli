@@ -33,6 +33,7 @@ import (
 
 	"github.com/segmentio/analytics-go/v3"
 
+	"github.com/CircleCI-Public/circleci-cli/internal/orgoptout"
 	"github.com/CircleCI-Public/circleci-cli/internal/telemetry/receiver"
 )
 
@@ -40,6 +41,7 @@ type delegateDestination struct {
 	bin      string
 	writeKey string
 	endpoint string
+	optout   *orgoptout.Request
 
 	mu       sync.RWMutex
 	messages []analytics.Track
@@ -61,7 +63,10 @@ func (d *delegateDestination) Close() error {
 		return nil
 	}
 
-	buf, err := json.Marshal(d.messages)
+	buf, err := json.Marshal(receiver.Payload{
+		Events:      d.messages,
+		OptoutCheck: d.optout,
+	})
 	if err != nil {
 		return err
 	}

@@ -79,6 +79,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/internal/config"
 	"github.com/CircleCI-Public/circleci-cli/internal/installmethod"
 	"github.com/CircleCI-Public/circleci-cli/internal/iostreamcobra"
+	"github.com/CircleCI-Public/circleci-cli/internal/orgoptout"
 	"github.com/CircleCI-Public/circleci-cli/internal/telemetry"
 	"github.com/CircleCI-Public/circleci-cli/internal/update"
 )
@@ -182,12 +183,25 @@ func NewRootCmd(version string) *cobra.Command {
 			traits["build_age_days"] = days
 		}
 
+		// Lets the receiver turn telemetry off, once per account, for a user who
+		// belongs to an org that enforces the privacy opt-out.
+		var optoutCheck *orgoptout.Request
+		if cfg.IsTelemetry() {
+			optoutCheck = &orgoptout.Request{
+				Host:       cfg.EffectiveHost(),
+				Token:      cfg.EffectiveToken(),
+				Version:    version,
+				ConfigPath: configPath,
+			}
+		}
+
 		tc, err := telemetry.NewSender(ctx, telemetry.Config{
-			Log:      cfg.IsTelemetry(),
-			Send:     cfg.IsTelemetry(),
-			WriteKey: telemetry.SegmentKey,
-			Endpoint: os.Getenv("CIRCLE_TELEMETRY_ENDPOINT"),
-			Binary:   executable,
+			Log:         cfg.IsTelemetry(),
+			Send:        cfg.IsTelemetry(),
+			WriteKey:    telemetry.SegmentKey,
+			Endpoint:    os.Getenv("CIRCLE_TELEMETRY_ENDPOINT"),
+			Binary:      executable,
+			OptoutCheck: optoutCheck,
 			Metadata: telemetry.Meta{
 				Version:    version,
 				InstanceID: cfg.DeviceID(),

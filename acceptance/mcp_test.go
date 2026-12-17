@@ -168,6 +168,9 @@ func TestMCPServerAttributesToolCallsAsMCP(t *testing.T) {
 
 	env := newMCPEnv(t)
 	env.Telemetry = true
+	// Telemetry is on with a token, so the privacy opt-out check asks the API
+	// which orgs the user belongs to: a fake, not circleci.com.
+	env.CircleCIURL = fakes.NewCircleCI(t, testToken).URL()
 	fs := fakesegment.New(ctx, telemetry.SegmentKey)
 	fsSrv := httptest.NewServer(fs)
 	t.Cleanup(fsSrv.Close)
