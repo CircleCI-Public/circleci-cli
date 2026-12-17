@@ -36,6 +36,7 @@ import (
 	"github.com/CircleCI-Public/circleci-cli/clikit/mdtable"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
+	"github.com/CircleCI-Public/circleci-cli/internal/run"
 )
 
 func newGetCmd() *cobra.Command {
@@ -78,7 +79,7 @@ func newGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runGet(ctx, client, args[0], jsonOut)
+			return runGet(ctx, client, args[0], jsonOut, true)
 		},
 	}
 
@@ -89,20 +90,26 @@ func newGetCmd() *cobra.Command {
 
 // Get renders a job's details exactly as "circleci job get" does. It is
 // exported so interactive callers (e.g. "circleci run get") can reuse the same
-// output without duplicating the formatting code.
+// output without duplicating the formatting code. It records no telemetry.
 func Get(ctx context.Context, client *apiclient.Client, idStr string, jsonOut bool) error {
-	return runGet(ctx, client, idStr, jsonOut)
+	return runGet(ctx, client, idStr, jsonOut, false)
 }
 
-func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut bool) error {
+func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut, recordTelemetry bool) error {
 	id, err := cmdutil.ResolveJobRef(ctx, client, idStr)
 	if err != nil {
 		return err
+	}
+	if recordTelemetry {
+		cmdutil.SetHashedID(ctx, "job_id_hash", id)
 	}
 
 	job, err := client.GetJobV3(ctx, id)
 	if err != nil {
 		return cmdutil.APIErr(err, id.String(), "job.not_found", "No job found for %q.")
+	}
+	if recordTelemetry {
+		run.RecordJobTelemetry(ctx, job)
 	}
 	cmdutil.AddUpgradeLinks(ctx, client, job.ProjectID, job.Errors)
 

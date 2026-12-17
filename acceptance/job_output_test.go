@@ -44,6 +44,7 @@ func TestJobOutputGet(t *testing.T) {
 	env := testenv.New(t)
 	env.Token = testToken
 	env.CircleCIURL = fake.URL()
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -55,6 +56,20 @@ func TestJobOutputGet(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 0))
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+
+	// output get never fetches the job, so it has no workflow or project to
+	// record, and must not fetch one just for telemetry.
+	t.Run("records only the job ID hash", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["job_id_hash"], sha256Hex(testJobID)))
+		for _, key := range []string{"workflow_id_hash", "project_id_hash"} {
+			_, ok := props[key]
+			assert.Check(t, !ok, "%s must be absent: %v", key, props)
+		}
+		for _, req := range fake.AllRequests() {
+			assert.Check(t, req.URL.Path != "/api/v3/jobs/"+testJobID, "fetched the job")
+		}
+	})
 }
 
 func TestJobOutputGet_Execution(t *testing.T) {
@@ -187,6 +202,8 @@ func TestJobOutputList(t *testing.T) {
 		"layer: Downloading [==>]\r\x1b[Klayer: Downloading [====>]\r\x1b[Klayer: Download complete\n"+
 			"\x1b[32mPASS\x1b[0m\n"))
 
+	segment := fakeSegmentEnv(t, env)
+
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
 		Args:    []string{"job", "output", "list", testJobID},
@@ -197,6 +214,14 @@ func TestJobOutputList(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 0))
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+
+	t.Run("records job telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["job_id_hash"], sha256Hex(testJobID)))
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(testJobRunID)))
+		assert.Check(t, cmp.Equal(props["workflow_id_hash"], sha256Hex(testJobWorkflowID)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(testProjectID)))
+	})
 }
 
 func TestJobOutputList_JSON(t *testing.T) {
@@ -282,6 +307,7 @@ func TestJobOutputList_Execution(t *testing.T) {
 
 func TestJobOutputList_ExecutionNotFound(t *testing.T) {
 	_, env := setupJobGetFake(t)
+	segment := fakeSegmentEnv(t, env)
 
 	result := binary.RunCLI(t, binary.RunOpts{
 		Binary:  binaryPath,
@@ -293,4 +319,13 @@ func TestJobOutputList_ExecutionNotFound(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 5)) // ExitNotFound
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+
+	// The job was fetched before the execution lookup failed, so the failed
+	// read is still tied to its run, workflow and project.
+	t.Run("records job telemetry", func(t *testing.T) {
+		props := awaitCommandProps(t, segment)
+		assert.Check(t, cmp.Equal(props["run_id_hash"], sha256Hex(testJobRunID)))
+		assert.Check(t, cmp.Equal(props["workflow_id_hash"], sha256Hex(testJobWorkflowID)))
+		assert.Check(t, cmp.Equal(props["project_id_hash"], sha256Hex(testProjectID)))
+	})
 }

@@ -95,6 +95,7 @@ func newOutputGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			cmdutil.SetHashedID(ctx, "job_id_hash", jobID)
 			// --strip-ansi is tri-state: when the user sets it explicitly we
 			// honour that value; otherwise default to rendering whenever the
 			// output is not going to a terminal.
