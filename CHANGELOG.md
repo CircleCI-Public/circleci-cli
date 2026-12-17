@@ -6,6 +6,26 @@ is added by its release PR (see [RELEASE.md](RELEASE.md)) and becomes its GitHub
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.0] - 2026-12-17
+
+### What's Changed
+* TEST-240 - Suggest feedback on extension errors by @morganmahan in https://github.com/CircleCI-Public/circleci-cli/pull/2051
+* Explain CIRCLE_TOKEN precedence when authentication fails (AEX-216) by @joel-thompson in https://github.com/CircleCI-Public/circleci-cli/pull/2055
+* Detect Cursor as the calling agent by @nanophate in https://github.com/CircleCI-Public/circleci-cli/pull/2057
+* Correct the comment text for the pr-comment-equals-run-ci preset by @markarce in https://github.com/CircleCI-Public/circleci-cli/pull/2059
+* Build local pipeline values from expr's registry by @rchen-cci in https://github.com/CircleCI-Public/circleci-cli/pull/2060
+* Show the update notice consistently (AEX-219) by @joel-thompson in https://github.com/CircleCI-Public/circleci-cli/pull/2058
+* Add function_failed, function_declined and function_other feedback types by @kevin-adoboe in https://github.com/CircleCI-Public/circleci-cli/pull/2061
+* Let onboard use an existing pipeline config by @gcirclest in https://github.com/CircleCI-Public/circleci-cli/pull/2064
+
+### New Contributors
+* @nanophate made their first contribution in https://github.com/CircleCI-Public/circleci-cli/pull/2057
+* @markarce made their first contribution in https://github.com/CircleCI-Public/circleci-cli/pull/2059
+* @rchen-cci made their first contribution in https://github.com/CircleCI-Public/circleci-cli/pull/2060
+* @kevin-adoboe made their first contribution in https://github.com/CircleCI-Public/circleci-cli/pull/2061
+
+**Full Changelog**: https://github.com/CircleCI-Public/circleci-cli/compare/v1.23.0...v1.24.0
+
 ## [1.23.0] - 2026-12-04
 
 ### What's Changed
