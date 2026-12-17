@@ -2141,6 +2141,7 @@ func TestProjectCreate(t *testing.T) {
 	assert.Check(t, strings.Contains(result.Stdout, "my-new-repo"))
 	assert.Check(t, strings.Contains(result.Stdout, "Pipelines:"))
 	assert.Check(t, strings.Contains(result.Stdout, "/pipelines/gh/myorg/my-new-repo"))
+	assert.Check(t, !strings.Contains(result.Stderr, "no pipeline yet"), "a classic project builds without a pipeline definition")
 
 	t.Run("check request", func(t *testing.T) {
 		assert.Check(t, cmp.DeepEqual(fake.LastRequest(), &httprecorder.Request{
@@ -2338,4 +2339,31 @@ func TestProjectCreate_WrongOrg(t *testing.T) {
 	assert.Equal(t, result.ExitCode, 2, "stderr: %s", result.Stderr)
 	assert.Check(t, strings.Contains(result.Stderr, "not a member of organization"))
 	assert.Check(t, strings.Contains(result.Stderr, "gh/wrong-org"))
+}
+
+// TestProjectCreate_CircleCINative_PointsToOnboard pins the hint a CircleCI-native
+// project gets: it has no pipeline or trigger yet, so a push would build nothing.
+func TestProjectCreate_CircleCINative_PointsToOnboard(t *testing.T) {
+	fake, env := setupProjectFake(t)
+	fake.SetCreateProjectResponse(map[string]any{
+		"id":                "proj-new-uuid",
+		"slug":              "circleci/LkwArLszcuhTqGrCN12C56/LkwArLszcuhTqGrCN12C57",
+		"name":              "my-new-repo",
+		"organization_name": "myorg",
+		"organization_slug": "circleci/LkwArLszcuhTqGrCN12C56",
+		"organization_id":   "a0000000-0000-4000-8000-0000000c0002",
+	})
+	fake.SetCollaborations(
+		fakes.Collaboration{ID: "a0000000-0000-4000-8000-0000000c0002", Name: "myorg", Slug: "circleci/LkwArLszcuhTqGrCN12C56", VCSType: "circleci"},
+	)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"project", "create", "my-new-repo", "--org", "circleci/LkwArLszcuhTqGrCN12C56"},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 0), "stderr: %s", result.Stderr)
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }

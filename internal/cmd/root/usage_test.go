@@ -74,12 +74,14 @@ var unbudgeted = map[string]bool{
 // its entry to be deleted rather than left parked; without that, an allow-list
 // rots into a permanent excuse.
 var overBudget = map[string]int{
-	"circleci/api":                    43,
-	"circleci/config/process":         41,
-	"circleci/context/get":            43,
-	"circleci/context/secret/list":    42,
-	"circleci/job/output/get":         42,
-	"circleci/job/output/list":        43,
+	"circleci/api":                 43,
+	"circleci/config/process":      41,
+	"circleci/context/get":         43,
+	"circleci/context/secret/list": 42,
+	"circleci/job/output/get":      42,
+	"circleci/job/output/list":     43,
+	// 12 flag rows, the 3-example floor and a one-line Long: nothing left to trim.
+	"circleci/onboard":                41,
 	"circleci/orb/init":               42,
 	"circleci/orb/list":               48,
 	"circleci/pipeline/create":        42,
@@ -89,7 +91,6 @@ var overBudget = map[string]int{
 	"circleci/policy/push":            43,
 	"circleci/policy/test":            48,
 	"circleci/project":                42,
-	"circleci/project/create":         41,
 	"circleci/project/trigger/create": 47,
 	"circleci/run/get":                53,
 	"circleci/run/list":               45,

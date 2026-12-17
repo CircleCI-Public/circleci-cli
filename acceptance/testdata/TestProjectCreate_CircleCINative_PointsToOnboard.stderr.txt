@@ -1,0 +1,2 @@
+This project has no pipeline yet. To add one and its trigger, run 'circleci onboard --scan' in the repository,
+or 'circleci pipeline create' then 'circleci project trigger create'.

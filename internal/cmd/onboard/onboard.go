@@ -45,6 +45,7 @@ func NewOnboardCmd() *cobra.Command {
 		signup    bool
 		org       string
 		repoID    string
+		cfgFile   string
 		prov      string
 		forgejo   forgejoconn.Options
 	)
@@ -62,11 +63,11 @@ func NewOnboardCmd() *cobra.Command {
 			Writes a starter config if none exists, creates and follows the project, adds a trigger.
 		`),
 		Example: heredoc.Doc(`
-			# Set up the current directory (skip the choice prompt)
-			$ circleci onboard --scan
-
-			# Set up in a named org (required when you belong to several)
+			# Set up the current directory in an org (--org is needed if you belong to several)
 			$ circleci onboard --scan --org gh/acme
+
+			# Use a config you already keep somewhere other than .circleci/config.yml
+			$ circleci onboard --scan --config-file ci/circleci.yml
 
 			# Connect a self-hosted Forgejo repo without prompts
 			$ circleci onboard --scan --provider forgejo --connection-audience u:1:ab12 --checkout-audience u:1:cd34
@@ -104,6 +105,7 @@ func NewOnboardCmd() *cobra.Command {
 				RepoID:        repoID,
 				Provider:      prov,
 				Forgejo:       forgejo,
+				ConfigFile:    cfgFile,
 			})
 		},
 	}
@@ -112,6 +114,8 @@ func NewOnboardCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&scan, "scan", false, "Skip prompt: set up this repo on CircleCI")
 	cmd.Flags().BoolVar(&signup, "signup", false, "Skip prompt: sign up for CircleCI")
 	cmdutil.AddOrgFlag(cmd, &org, cmdutil.OrgFlag{Purpose: "to set the project up in"})
+	cmd.Flags().StringVar(&cfgFile, "config-file", "", "existing pipeline config, relative to the repo root (default: .circleci/config.yml)")
+	cmd.MarkFlagsMutuallyExclusive("config-file", "signup")
 	cmd.Flags().StringVar(&repoID, "repo-id", "", "Repository ID, if it cannot be resolved from the git remote")
 	cmd.Flags().StringVar(&prov, "provider", "", "Provider of a self-hosted remote: "+provider.List(provider.ConfigSource, provider.Provider.ConnectsInTerminal))
 	cmd.Flags().StringVar(&forgejo.URL, "provider-url", "", "Forgejo instance URL (default: https://<remote host>)")
