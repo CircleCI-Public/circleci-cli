@@ -23,9 +23,13 @@
 package acceptance_test
 
 import (
+	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
 	"gotest.tools/v3/golden"
 
 	"github.com/CircleCI-Public/circleci-cli/internal/testing/binary"
@@ -87,6 +91,37 @@ func TestJobGet(t *testing.T) {
 
 	assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
 	assert.Check(t, golden.String(normalizeAppHost(result.Stdout, fake.URL()), t.Name()+".txt"))
+}
+
+func TestJobGet_JobIDLink(t *testing.T) {
+	fake, env := setupJobGetFake(t)
+	link := "http://app.circleci.test/workflow/c266c3a7-0dad-459a-aa7b-dd13e005b9a0/job/" + testJobID
+	osc8 := regexp.MustCompile("\x1b\\]8;id=link;" + regexp.QuoteMeta(link) + "\a([^\a]+)\x1b\\]8;;\a")
+
+	t.Run("styled terminal", func(t *testing.T) {
+		result := binary.RunCLI(t, binary.RunOpts{
+			Binary: binaryPath, Args: []string{"job", "get", testJobID},
+			Env: env.Environ(), WorkDir: t.TempDir(), TTY: true,
+		})
+		assert.Equal(t, result.ExitCode, 0)
+		output := normalizeAppHost(result.Stdout, fake.URL())
+		for _, match := range osc8.FindAllStringSubmatch(output, -1) {
+			if ansi.Strip(match[1]) == testJobID {
+				return
+			}
+		}
+		t.Fatal("job ID was not the label of an OSC 8 link to " + link)
+	})
+
+	t.Run("no color", func(t *testing.T) {
+		result := binary.RunCLI(t, binary.RunOpts{
+			Binary: binaryPath, Args: []string{"job", "get", testJobID, "--no-color"},
+			Env: env.Environ(), WorkDir: t.TempDir(), TTY: true,
+		})
+		assert.Equal(t, result.ExitCode, 0)
+		assert.Check(t, !strings.Contains(result.Stdout, "\x1b]8;"))
+		assert.Check(t, cmp.Contains(result.Stdout, "- ID: `"+testJobID+"`"))
+	})
 }
 
 func TestJobGet_JSON(t *testing.T) {
