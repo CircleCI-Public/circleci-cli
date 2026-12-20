@@ -34,6 +34,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -98,6 +99,12 @@ func send(t *testing.T, path string, b []byte, closeAfter bool) {
 	t.Helper()
 	conn, err := net.Dial("unix", path)
 	assert.NilError(t, err)
+	writeAsync(t, conn, b, closeAfter)
+}
+
+// writeAsync writes b to conn in a goroutine and closes conn when the test ends.
+func writeAsync(t *testing.T, conn net.Conn, b []byte, closeAfter bool) {
+	t.Helper()
 	t.Cleanup(func() { _ = conn.Close() })
 	go func() {
 		// The server may stop reading early (oversized payload), so a
@@ -107,6 +114,46 @@ func send(t *testing.T, path string, b []byte, closeAfter bool) {
 			_ = conn.Close()
 		}
 	}()
+}
+
+// wsaeconnrefused is WSAECONNREFUSED. Windows reports a refused connection
+// with this code, which syscall.ECONNREFUSED does not match there.
+const wsaeconnrefused = syscall.Errno(10061)
+
+// isRefused reports whether err is a dial error for a socket nobody listens
+// on any more: its file is gone, or it exists with no listener behind it.
+func isRefused(err error) bool {
+	return errors.Is(err, os.ErrNotExist) ||
+		errors.Is(err, syscall.ECONNREFUSED) ||
+		(runtime.GOOS == "windows" && errors.Is(err, wsaeconnrefused))
+}
+
+// dialLate dials a client that can arrive after the listener has taken its
+// first connection and closed. Both outcomes are then legitimate: the client
+// connects before the close and is never read, or it is refused after it. dialLate
+// returns the connection in the first case and nil, nil in the second. Any
+// other dial failure is returned, so a real fault is not taken for a refusal.
+func dialLate(path string) (net.Conn, error) {
+	conn, err := net.Dial("unix", path)
+	switch {
+	case err == nil:
+		return conn, nil
+	case isRefused(err):
+		return nil, nil
+	default:
+		return nil, err
+	}
+}
+
+// sendLate is send for a client that can arrive after the listener has closed:
+// a refused dial is not a failure.
+func sendLate(t *testing.T, path string, b []byte, closeAfter bool) {
+	t.Helper()
+	conn, err := dialLate(path)
+	assert.NilError(t, err)
+	if conn != nil {
+		writeAsync(t, conn, b, closeAfter)
+	}
 }
 
 // connect dials the socket and writes nothing.
@@ -285,7 +332,9 @@ func TestListener_Collect(t *testing.T) {
 func TestListener_Collect_FirstConnectionOnly(t *testing.T) {
 	l := newListener(t)
 	send(t, l.Path(), []byte(`{"version":1}`), true)
-	send(t, l.Path(), []byte(`{"version":2}`), true)
+	// The listener closes as soon as it accepts the first client, so this
+	// second client either connects first or is refused: both are correct.
+	sendLate(t, l.Path(), []byte(`{"version":2}`), true)
 
 	got, err := l.Collect(context.Background())
 	assert.Check(t, cmp.ErrorIs(err, nil))
@@ -301,6 +350,61 @@ func TestListener_Collect_FirstConnectionOnly(t *testing.T) {
 			_ = conn.Close()
 		}
 		assert.Check(t, err != nil, "a client connected after Collect")
+	})
+}
+
+// TestDialLate pins each way a client that arrives after the listener has
+// closed can end, without the timing the listener itself would leave to chance.
+func TestDialLate(t *testing.T) {
+	// listenAt returns a socket path in a short directory, with a listener
+	// that stays open until the test closes it.
+	listenAt := func(t *testing.T, unlink bool) (string, *net.UnixListener) {
+		t.Helper()
+		path := filepath.Join(shortTempDir(t), "a.sock")
+		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		assert.NilError(t, err)
+		ln.SetUnlinkOnClose(unlink)
+		t.Cleanup(func() { _ = ln.Close() })
+		return path, ln
+	}
+
+	t.Run("connects before the listener closes", func(t *testing.T) {
+		path, _ := listenAt(t, true)
+
+		conn, err := dialLate(path)
+
+		assert.Check(t, cmp.ErrorIs(err, nil))
+		assert.Check(t, conn != nil, "a client that connected must be returned")
+		if conn != nil {
+			_ = conn.Close()
+		}
+	})
+	t.Run("refused once the socket file is removed", func(t *testing.T) {
+		path, ln := listenAt(t, true)
+		_ = ln.Close()
+
+		conn, err := dialLate(path)
+
+		assert.Check(t, cmp.ErrorIs(err, nil))
+		assert.Check(t, conn == nil, "a refused client has no connection")
+	})
+	t.Run("refused when the socket file is left behind", func(t *testing.T) {
+		path, ln := listenAt(t, false)
+		_ = ln.Close()
+
+		conn, err := dialLate(path)
+
+		assert.Check(t, cmp.ErrorIs(err, nil))
+		assert.Check(t, conn == nil, "a refused client has no connection")
+	})
+	t.Run("any other failure is reported", func(t *testing.T) {
+		tooLong := filepath.Join(shortTempDir(t), strings.Repeat("a", 200)+".sock")
+
+		conn, err := dialLate(tooLong)
+
+		assert.Check(t, err != nil, "an unrelated dial failure must not pass as a refusal")
+		assert.Check(t, conn == nil)
+		assert.Check(t, !isRefused(err), "not a refusal: %v", err)
 	})
 }
 
