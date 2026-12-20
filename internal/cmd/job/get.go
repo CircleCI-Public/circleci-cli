@@ -122,18 +122,18 @@ func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut
 }
 
 func printGet(ctx context.Context, j *apiclient.JobV3, u string) {
-	iostream.PrintMarkdown(ctx, jobMarkdown(j, u))
+	iostream.PrintMarkdown(iostream.WithInlineHyperlinks(ctx), jobMarkdown(ctx, j, u))
 }
 
 // jobMarkdown builds the job report (the short per-job summary) as markdown.
 // printGet pages it via iostream; the interactive run-get flow renders it into
 // its own in-flow pager (see SummaryMarkdown) so esc returns to the picker
 // instead of quitting.
-func jobMarkdown(j *apiclient.JobV3, u string) string {
+func jobMarkdown(ctx context.Context, j *apiclient.JobV3, u string) string {
 	var md strings.Builder
 	md.WriteString("# Job\n")
 
-	_, _ = fmt.Fprintf(&md, "- ID: `%s`\n", j.ID)
+	_, _ = fmt.Fprintf(&md, "- ID: %s\n", cmdutil.JobIDMarkdown(ctx, j.ID, u))
 	_, _ = fmt.Fprintf(&md, "- Name: %s\n", j.Name)
 	_, _ = fmt.Fprintf(&md, "- Type: %s\n", j.Type)
 	_, _ = fmt.Fprintf(&md, "- URL: %s\n", u)
@@ -208,7 +208,7 @@ func SummaryMarkdown(ctx context.Context, client *apiclient.Client, jobID uuid.U
 	if err != nil {
 		return "", err
 	}
-	return jobMarkdown(j, cmdutil.JobURL(appURL, j.WorkflowID, jobID)), nil
+	return jobMarkdown(ctx, j, cmdutil.JobURL(appURL, j.WorkflowID, jobID)), nil
 }
 
 func formatCommand(s string) string {

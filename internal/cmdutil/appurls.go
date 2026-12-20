@@ -23,12 +23,14 @@
 package cmdutil
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
 
+	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
 )
 
@@ -73,6 +75,16 @@ func WorkflowURL(appURL string, id uuid.UUID) string {
 
 func JobURL(appURL string, workflowID, jobID uuid.UUID) string {
 	return fmt.Sprintf("%s/workflow/%s/job/%s", appURL, workflowID, jobID)
+}
+
+// JobIDMarkdown links the ID in styled terminal output. Redirected and
+// no-color output retain the original Markdown code span.
+func JobIDMarkdown(ctx context.Context, jobID uuid.UUID, jobURL string) string {
+	id := "`" + jobID.String() + "`"
+	if jobID != uuid.Nil && iostream.ColorEnabled(ctx) {
+		return "[" + id + "](<" + jobURL + ">)"
+	}
+	return id
 }
 
 // ProjectURL returns the CircleCI project page URL for the given project slug.

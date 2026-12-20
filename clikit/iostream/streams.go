@@ -34,6 +34,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -307,6 +308,14 @@ func PrintJSONFromReader(ctx context.Context, r io.Reader) error {
 
 func PrintJSONStream(ctx context.Context, produce func(emit func(any) error) error) error {
 	return fromContext(ctx).PrintJSONStream(ctx, produce)
+}
+
+// WithInlineHyperlinks renders Markdown links using their labels in styled
+// output. The option follows the report into the terminal pager.
+func WithInlineHyperlinks(ctx context.Context) context.Context {
+	s := fromContext(ctx)
+	s.mdOpts = append(slices.Clone(s.mdOpts), glamour.WithHyperlinkMode(ansi.HyperlinkModeInline))
+	return WithStreams(ctx, s)
 }
 
 func PrintMarkdown(ctx context.Context, md string) {
