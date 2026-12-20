@@ -20,7 +20,7 @@ A context can be specified by name or ID:
 | `--type string`  | Restriction type: project, expression, or group                                   |
 | `--value string` | Project ID, pipeline expression, or group ID, matching --type                     |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

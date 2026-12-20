@@ -85,14 +85,15 @@ Using an AI coding agent? Run `circleci help agents` to install CircleCI's skill
 
 ## Flags
 
-| Flag                  | Description                                                  |
-| --------------------- | ------------------------------------------------------------ |
-| `-c, --config string` | Path to config file (default: ~/.config/circleci/config.yml) |
-| `--debug`             | Enable debug logging                                         |
-| `-h, --help`          | help for circleci                                            |
-| `--no-color`          | Disable ANSI color output (same as setting NO_COLOR)         |
-| `-q, --quiet`         | Suppress informational output. Data on stdout is unaffected  |
-| `-v, --version`       | version for circleci                                         |
+| Flag                  | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `-c, --config string` | Path to config file (default: ~/.config/circleci/config.yml)                 |
+| `--debug`             | Enable debug logging                                                         |
+| `-h, --help`          | help for circleci                                                            |
+| `--no-color`          | Disable ANSI color output (same as setting NO_COLOR)                         |
+| `-o, --output string` | Output format for commands with JSON support (text or json) (default "text") |
+| `-q, --quiet`         | Suppress informational output. Data on stdout is unaffected                  |
+| `-v, --version`       | version for circleci                                                         |
 
 ## Learn More
 

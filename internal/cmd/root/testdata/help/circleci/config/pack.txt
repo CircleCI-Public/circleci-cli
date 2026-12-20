@@ -12,7 +12,11 @@ mapped to YAML keys in the merged document.
 
 ## Flags
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+| Flag     | Description    |
+| -------- | -------------- |
+| `--json` | Output as JSON |
+
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 
@@ -31,4 +35,6 @@ accepts, printed to stdout.
 The directory structure maps to YAML keys: .circleci/config.yml merges at the
 top level, and .circleci/jobs/build.yml becomes jobs.build. Files whose names
 begin with "@" merge at the current level instead of nesting under a key.
+
+JSON fields (--json): packed_yaml, warnings[].path/line/message
 

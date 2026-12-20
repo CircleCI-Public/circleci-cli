@@ -19,7 +19,7 @@ looked up in the git remote's project (or `--project`).
 | `--json`           | Output as JSON                                                                    |
 | `--project string` | Project slug (e.g. gh/org/repo); used when approving by number                    |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

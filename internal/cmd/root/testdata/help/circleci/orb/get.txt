@@ -17,7 +17,7 @@ An orb can be specified by name or ID:
 | `--jq string` | Process values from the response using jq syntax (see `circleci help formatting`) |
 | `--json`      | Output as JSON                                                                    |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

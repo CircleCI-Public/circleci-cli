@@ -23,7 +23,7 @@ Update a project trigger
 | `--project-id string`        | project UUID (overrides --project)                                                                                                                                                                                                                                                                                                                      |
 | `--rules string`             | custom trigger rules as a JSON array, or @file, or @- for stdin; replaces every existing rule and any preset                                                                                                                                                                                                                                            |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

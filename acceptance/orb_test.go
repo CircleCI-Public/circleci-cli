@@ -293,6 +293,31 @@ func TestOrbValidate_Invalid(t *testing.T) {
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
 }
 
+func TestOrbValidate_InvalidJSON(t *testing.T) {
+	fake, env := setupOrbFake(t)
+	fake.SetOrbValidationResponse("", false, []string{"orb version is required"}, "")
+	env.Extra["CIRCLE_OUTPUT"] = "json"
+
+	dir := t.TempDir()
+	orbFile := filepath.Join(dir, "bad-orb.yml")
+	assert.NilError(t, os.WriteFile(orbFile, []byte("not: valid: orb\n"), 0644))
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary: binaryPath, Args: []string{"orb", "validate", "--quiet", orbFile},
+		Env: env.Environ(), WorkDir: dir,
+	})
+
+	assert.Equal(t, result.ExitCode, 7)
+	var out struct {
+		Valid  bool     `json:"valid"`
+		Errors []string `json:"errors"`
+	}
+	assert.NilError(t, json.Unmarshal([]byte(result.Stdout), &out))
+	assert.Equal(t, out.Valid, false)
+	assert.DeepEqual(t, out.Errors, []string{"orb version is required"})
+	assertOutputError(t, result.Stderr, "orb.invalid", 7)
+}
+
 // --- orb process ---
 
 func TestOrbProcess(t *testing.T) {

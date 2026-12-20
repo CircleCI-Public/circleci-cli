@@ -15,7 +15,7 @@ Aliases: `circleci my run`
 | `--json`           | Output as JSON                                                                    |
 | `--limit int`      | Maximum number of runs to fetch [default: 20] (default 20)                        |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

@@ -71,11 +71,11 @@ const indent = 4
 // is advisory: the merge still produces output.
 type Warning struct {
 	// Path is the file the problem is in.
-	Path string
+	Path string `json:"path"`
 	// Line is the 1-indexed line within Path.
-	Line int
+	Line int `json:"line"`
 	// Message describes the problem and what to do about it.
-	Message string
+	Message string `json:"message"`
 }
 
 // String renders the warning with its location leading, in the file:line: form

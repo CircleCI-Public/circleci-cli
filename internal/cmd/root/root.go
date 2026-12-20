@@ -228,6 +228,7 @@ func NewRootCmd(version string) *cobra.Command {
 	cmd.PersistentFlags().StringP("theme", "", "auto", "Set the color theme (default: auto)")
 	_ = cmd.PersistentFlags().MarkHidden("theme")
 	cmd.PersistentFlags().BoolP("no-color", "", false, "Disable ANSI color output (same as setting NO_COLOR)")
+	cmd.PersistentFlags().StringP("output", "o", "text", "Output format for commands with JSON support (text or json)")
 
 	cmd.PersistentFlags().BoolP("insecure-storage", "", false, "do not use the system's secure storage for storing tokens")
 	_ = cmd.PersistentFlags().MarkHidden("insecure-storage")
@@ -389,6 +390,9 @@ func NewRootCmd(version string) *cobra.Command {
 
 	cmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		notice.hooksRan = true
+		if err := applyOutputFormat(cmd); err != nil {
+			return err
+		}
 		if err := validateInput(cmd, args); err != nil {
 			return err
 		}
@@ -473,7 +477,7 @@ func startUpdateNotifier(cmd *cobra.Command, version string) *update.Notifier {
 	if cmdutil.IsEverythingDisabled(cmd) {
 		return nil
 	}
-	if f := cmd.Flags().Lookup("json"); f != nil && f.Value.String() == "true" {
+	if JSONOutput(cmd) {
 		return nil
 	}
 	if skip, _ := cmd.Root().Flags().GetBool("skip-update-check"); skip {

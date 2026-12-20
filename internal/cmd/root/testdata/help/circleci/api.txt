@@ -20,7 +20,7 @@ Call the CircleCI REST API directly
 | `--jq string`              | Process values from the response using jq syntax (see `circleci help formatting`) |
 | `-X, --method string`      | HTTP method (default: GET, or POST when -f or -d is used)                         |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

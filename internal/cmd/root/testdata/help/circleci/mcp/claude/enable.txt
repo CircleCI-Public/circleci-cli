@@ -13,7 +13,7 @@ Add server to Claude config
 | `--log-level string`       | Log level (debug, info, warn, error)                                           |
 | `--server-name string`     | Name for the MCP server (default "circleci-cli")                               |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Details
 

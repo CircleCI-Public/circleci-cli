@@ -11,7 +11,7 @@ Open the current project's runs page in the browser
 | `-b, --branch string` | Branch name (defaults to current branch)                    |
 | `--project string`    | Project slug (e.g. gh/org/repo); used for latest-run lookup |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 
