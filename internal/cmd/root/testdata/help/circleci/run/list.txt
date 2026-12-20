@@ -18,7 +18,7 @@ Aliases: `circleci run ls`
 | `--project string`     | Project slug (e.g. gh/org/repo); defaults to git remote                           |
 | `--status string`      | filter by run status, e.g. success or failed                                      |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

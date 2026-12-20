@@ -19,7 +19,7 @@ setting's description and current value.
 | `--json`           | Output as JSON                                                                    |
 | `--project string` | Project slug (e.g. gh/org/repo); defaults to git remote                           |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

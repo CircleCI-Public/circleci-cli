@@ -15,7 +15,7 @@ Use `circleci signing-config list` to find the ID.
 | ------------------ | ----------------------------------- |
 | `--profile string` | Path to a provisioning profile file |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

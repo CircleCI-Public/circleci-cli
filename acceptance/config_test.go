@@ -129,6 +129,99 @@ func TestConfigValidate_JSON(t *testing.T) {
 	assert.Check(t, cmp.Len(out["suggestions"], 1), "a new config gets the Functions tip")
 }
 
+func TestConfigValidate_OutputFormat(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+	fake.SetCompileResponse(false, "", "unknown key 'foo'")
+	dir := t.TempDir()
+	writeConfig(t, dir, testConfigYAML)
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		env  string
+		json bool
+	}{
+		{name: "default", args: []string{"config", "validate"}},
+		{name: "global prefix", args: []string{"--output", "json", "config", "validate"}, json: true},
+		{name: "shorthand", args: []string{"config", "validate", "-ojson"}, json: true},
+		{name: "environment", args: []string{"config", "validate"}, env: "json", json: true},
+		{name: "flag overrides environment", args: []string{"config", "validate", "--output=text"}, env: "json"},
+		{name: "explicit json wins", args: []string{"config", "validate", "--json", "-o", "text"}, json: true},
+		{name: "explicit false wins", args: []string{"config", "validate", "--json=false", "-o", "json"}, env: "json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testenv.New(t)
+			env.Token = testToken
+			env.CircleCIURL = fake.URL()
+			env.Extra["CIRCLE_OUTPUT"] = tc.env
+
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary: binaryPath, Args: append([]string{"--quiet"}, tc.args...), Env: env.Environ(), WorkDir: dir,
+			})
+			assert.Equal(t, result.ExitCode, 7, "stderr: %s", result.Stderr)
+			if tc.json {
+				var out struct {
+					Valid  bool     `json:"valid"`
+					Errors []string `json:"errors"`
+				}
+				assert.NilError(t, json.Unmarshal([]byte(result.Stdout), &out))
+				assert.Equal(t, out.Valid, false)
+				assert.DeepEqual(t, out.Errors, []string{"unknown key 'foo'"})
+				assertOutputError(t, result.Stderr, "config.invalid", 7)
+			} else {
+				assert.Check(t, cmp.Contains(result.Stderr, "contains compilation errors"))
+				assert.Check(t, !json.Valid([]byte(result.Stderr)))
+			}
+		})
+	}
+}
+
+func TestOutputFormat_EarlyErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		env  string
+		code string
+		exit int
+	}{
+		{name: "unknown flag before output", args: []string{"config", "validate", "--wrong", "--output=json"}, code: "cli.error", exit: 1},
+		{name: "wrong argument count", args: []string{"config", "validate", "-o", "json", "one", "two"}, code: "cli.error", exit: 1},
+		{name: "invalid output", args: []string{"config", "validate", "--output=yaml", "--json"}, code: "flags.invalid_output", exit: 2},
+		{name: "delimiter", args: []string{"config", "pack", "--", "--output=json", "extra"}, exit: 1},
+		{name: "flag value is not a flag", args: []string{"config", "validate", "--org", "--json", "--wrong"}, exit: 1},
+		{name: "local destination named json", args: []string{"runner", "config", "-o", "json"}, exit: 2},
+		{name: "local destination with env", args: []string{"runner", "config", "--output", "config.yml"}, env: "json", code: "args.missing", exit: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testenv.New(t)
+			env.Extra["CIRCLE_OUTPUT"] = tc.env
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary: binaryPath, Args: tc.args, Env: env.Environ(), WorkDir: t.TempDir(),
+			})
+			assert.Equal(t, result.ExitCode, tc.exit, "stderr: %s", result.Stderr)
+			assert.Equal(t, result.Stdout, "")
+			if tc.code != "" {
+				assertOutputError(t, result.Stderr, tc.code, tc.exit)
+			} else {
+				assert.Check(t, !json.Valid([]byte(result.Stderr)))
+			}
+		})
+	}
+}
+
+func assertOutputError(t *testing.T, stderr, code string, exit int) {
+	t.Helper()
+	var failure struct {
+		Error    bool   `json:"error"`
+		Code     string `json:"code"`
+		ExitCode int    `json:"exit_code"`
+	}
+	assert.NilError(t, json.Unmarshal([]byte(stderr), &failure), "stderr: %s", stderr)
+	assert.Equal(t, failure.Error, true)
+	assert.Equal(t, failure.Code, code)
+	assert.Equal(t, failure.ExitCode, exit)
+}
+
 func TestConfigValidate_HostRequiresToken(t *testing.T) {
 	fake := fakes.NewCircleCI(t)
 	fake.NoAnonymous()
@@ -1058,6 +1151,24 @@ func TestConfigPack(t *testing.T) {
 	assert.Check(t, cmp.Equal(result.ExitCode, 0))
 	assert.Check(t, golden.String(result.Stdout, t.Name()+".txt"))
 	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+}
+
+func TestConfigPack_JSON(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, testConfigYAML)
+	env := testenv.New(t)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary: binaryPath, Args: []string{"config", "pack", ".circleci", "-o", "json"},
+		Env: env.Environ(), WorkDir: dir,
+	})
+
+	assert.Equal(t, result.ExitCode, 0, "stderr: %s", result.Stderr)
+	var out struct {
+		PackedYAML string `json:"packed_yaml"`
+	}
+	assert.NilError(t, json.Unmarshal([]byte(result.Stdout), &out))
+	assert.Check(t, cmp.Contains(out.PackedYAML, "version:"))
 }
 
 // TestConfigPack_ParseErrorIsClickable is the end-to-end check for

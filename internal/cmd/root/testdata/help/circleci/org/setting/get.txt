@@ -18,7 +18,7 @@ Run `circleci org setting list` for each setting's description and current value
 | `--json`       | Output as JSON                                                                    |
 | `--org string` | Organization slug (e.g. gh/myorg) or UUID; defaults to git remote                 |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

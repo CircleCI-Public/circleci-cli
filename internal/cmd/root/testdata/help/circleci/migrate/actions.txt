@@ -10,7 +10,7 @@ Copy a GitHub Actions workflow into .circleci/workflows/
 | --------- | --------------------------------------------------- |
 | `--force` | Overwrite the destination file if it already exists |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

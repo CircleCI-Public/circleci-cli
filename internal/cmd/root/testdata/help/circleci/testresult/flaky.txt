@@ -14,7 +14,7 @@ List flaky tests detected across a project's runs
 | `--project string` | Project slug (e.g. gh/org/repo); defaults to git remote                            |
 | `--sort string`    | Sort by times_flaked or last_flaked (descending), or name (default "times_flaked") |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

@@ -17,7 +17,7 @@ Trigger a new run of a pipeline
 | `--project string`       | Project slug (e.g. gh/org/repo); defaults to git remote                           |
 | `-t, --tag string`       | Tag to run, instead of --branch                                                   |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

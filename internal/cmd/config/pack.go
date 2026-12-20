@@ -30,10 +30,13 @@ import (
 
 	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
+	"github.com/CircleCI-Public/circleci-cli/internal/cmdutil"
 	"github.com/CircleCI-Public/circleci-cli/internal/pack"
 )
 
 func newPackCmd() *cobra.Command {
+	var jsonOut bool
+
 	cmd := &cobra.Command{
 		Use:   "pack <path>",
 		Short: "Bundle split config files into a single YAML document",
@@ -51,6 +54,8 @@ func newPackCmd() *cobra.Command {
 			The directory structure maps to YAML keys: .circleci/config.yml merges at the
 			top level, and .circleci/jobs/build.yml becomes jobs.build. Files whose names
 			begin with "@" merge at the current level instead of nesting under a key.
+
+			JSON fields (--json): packed_yaml, warnings[].path/line/message
 		`),
 		Example: heredoc.Doc(`
 			# Pack the default config directory
@@ -71,6 +76,12 @@ func newPackCmd() *cobra.Command {
 					fmt.Sprintf("Could not pack %q: %s", args[0], err)).
 					WithExitCode(clierrors.ExitBadArguments)
 			}
+			if jsonOut {
+				return iostream.PrintJSON(ctx, struct {
+					PackedYAML string         `json:"packed_yaml"`
+					Warnings   []pack.Warning `json:"warnings,omitempty"`
+				}{PackedYAML: packed, Warnings: warnings})
+			}
 			// Warnings go to stderr so the packed document on stdout stays
 			// pipeable into validate.
 			for _, w := range warnings {
@@ -81,5 +92,6 @@ func newPackCmd() *cobra.Command {
 		},
 	}
 
+	cmdutil.AddJSONFlag(cmd, &jsonOut)
 	return cmd
 }

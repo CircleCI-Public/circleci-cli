@@ -12,7 +12,7 @@ Instrument your config for deploy tracking
 | `--environment string`     | Default environment for jobs whose target can't be inferred (skips prompt) |
 | `--pipeline-config string` | Path to CircleCI pipeline config file (default ".circleci/config.yml")     |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

@@ -12,9 +12,10 @@ Validate an orb YAML file
 
 | Flag           | Description                                                            |
 | -------------- | ---------------------------------------------------------------------- |
+| `--json`       | Output as JSON                                                         |
 | `--org string` | Organization slug (e.g. gh/myorg) or UUID for private orb dependencies |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 
@@ -35,4 +36,6 @@ Use --org (a slug or UUID) to validate against a specific
 organization's private orb dependencies.
 
 Exit code 7 if the orb is invalid.
+
+JSON fields (--json): valid, errors (when invalid)
 

@@ -14,7 +14,7 @@ Upload a .p12 certificate
 | `--org string`       | Organization slug (e.g. gh/myorg) or UUID; defaults to git remote                         |
 | `--password string`  | Password for the .p12 file. Pass - to read from stdin. Prompted if omitted in a terminal. |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

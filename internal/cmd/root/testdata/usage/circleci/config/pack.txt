@@ -2,4 +2,5 @@ Usage:  circleci config pack <path> [flags]
 
 Flags:
   -h, --help   help for pack
+      --json   Output as JSON
   

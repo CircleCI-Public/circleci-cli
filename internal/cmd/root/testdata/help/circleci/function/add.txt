@@ -15,7 +15,7 @@ Declare a function in the pipeline config
 | `--json`              | Output as JSON                                                                    |
 | `--version string`    | version to pin (default: the latest release)                                      |
 
-Global flags: `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

@@ -25,7 +25,7 @@ Create a new project trigger
 | `--repo-id string`                | Repository external ID (required for github_app, github_server, github_oauth, origin)                                                                                                                                                                                                                                                                   |
 | `--rules string`                  | custom trigger rules as a JSON array, or @file, or @- for stdin                                                                                                                                                                                                                                                                                         |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

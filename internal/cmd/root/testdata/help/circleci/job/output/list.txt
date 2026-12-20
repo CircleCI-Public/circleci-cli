@@ -19,7 +19,7 @@ the job's URL copied from the CircleCI app. UUIDs are shown by
 | `--json`          | Output as JSON                                                                                  |
 | `--tail int`      | Show only the last N lines of each step's output in the rendered view (0 for all) (default 200) |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

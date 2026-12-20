@@ -15,7 +15,7 @@ Increment and publish a new orb version
 | --------------- | ---------------------------------------------------------- |
 | `--bump string` | which version segment to increment: major, minor, or patch |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

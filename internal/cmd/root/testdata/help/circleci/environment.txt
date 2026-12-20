@@ -11,6 +11,11 @@ being prompted to authenticate and takes precedence over previously stored crede
 `NO_COLOR`: set to any value to avoid printing ANSI escape sequences for color output.
 The `--no-color` flag has the same effect.
 
+`CIRCLE_OUTPUT`: set to `json` to request JSON data where `--json` is supported, and
+JSON errors on stderr. The default is `text`. An explicit `--output` overrides the
+environment, and an explicit `--json` or `--json=false` takes precedence over both.
+Commands that use `-o` or `--output` for a file or directory keep that meaning.
+
 `CIRCLE_NO_COLOR`: set to any value to disable ANSI color output, same as `NO_COLOR`.
 
 `CIRCLE_NO_INTERACTIVE`: set to any value to suppress all interactive prompts.

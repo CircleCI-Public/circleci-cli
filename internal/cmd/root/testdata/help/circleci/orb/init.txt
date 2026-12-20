@@ -20,7 +20,7 @@ Initialize a new orb project
 | `--skip-git`      | skip local git repository setup                                                           |
 | `--template-only` | download the template only; skip all setup                                                |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

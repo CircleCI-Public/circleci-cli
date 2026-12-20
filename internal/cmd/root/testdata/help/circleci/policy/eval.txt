@@ -24,7 +24,7 @@ of policy files to evaluate.
 | `--pipeline-parameters string` | Pipeline parameters as a YAML map or path to a YAML file                                     |
 | `--query string`               | The OPA query to evaluate (default "data")                                                   |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

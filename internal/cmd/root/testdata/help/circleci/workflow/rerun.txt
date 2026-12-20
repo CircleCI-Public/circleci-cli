@@ -20,7 +20,7 @@ shown in the output of `circleci run get`.
 | `--ssh`              | Enable SSH access to the rerun jobs (requires --job)             |
 | `--timeout duration` | With --ssh, how long to wait for the ssh command (default 10m0s) |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

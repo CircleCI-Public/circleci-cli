@@ -11,7 +11,7 @@ Remove server from Claude config
 | `--config-path string` | Path to Claude config file                                |
 | `--server-name string` | Name of the MCP server to remove (default "circleci-cli") |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Details
 

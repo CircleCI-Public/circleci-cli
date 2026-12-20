@@ -19,7 +19,7 @@ The project is inferred from the git remote unless overridden with `--project`.
 | `-f, --force`      | skip confirmation prompt                                        |
 | `--project string` | Project slug (e.g. gh/org/repo); used when cancelling by number |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

@@ -14,7 +14,7 @@ Add server to VSCode config
 | `--server-name string`     | Name for the MCP server (default "circleci-cli")                               |
 | `--workspace`              | Add to workspace settings (.vscode/mcp.json) instead of user settings          |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Details
 

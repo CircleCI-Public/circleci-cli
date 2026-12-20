@@ -39,6 +39,7 @@ import (
 
 func newValidateCmd() *cobra.Command {
 	var org string
+	var jsonOut bool
 
 	cmd := &cobra.Command{
 		Use:   "validate <path>",
@@ -57,6 +58,8 @@ func newValidateCmd() *cobra.Command {
 			organization's private orb dependencies.
 
 			Exit code 7 if the orb is invalid.
+
+			JSON fields (--json): valid, errors (when invalid)
 		`, "`"),
 		Example: heredoc.Doc(`
 			# Validate an orb file
@@ -82,7 +85,7 @@ func newValidateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runOrbValidate(ctx, client, args[0], orgID)
+			return runOrbValidate(ctx, client, args[0], orgID, jsonOut)
 		},
 	}
 
@@ -90,6 +93,7 @@ func newValidateCmd() *cobra.Command {
 	// 0.1.x split the org into --org-id and --org-slug; --org accepts either form.
 	// The matching --host/--token shims are inherited from the orb command.
 	cmdutil.AddV0OrgCompatFlags(cmd, &org)
+	cmdutil.AddJSONFlag(cmd, &jsonOut)
 
 	return cmd
 }
@@ -109,7 +113,7 @@ func readOrbFile(path string) (string, error) {
 	return string(data), nil
 }
 
-func runOrbValidate(ctx context.Context, client *apiclient.Client, path, orgID string) error {
+func runOrbValidate(ctx context.Context, client *apiclient.Client, path, orgID string, jsonOut bool) error {
 	yaml, err := readOrbFile(path)
 	if err != nil {
 		return clierrors.New("orb.read_error", "Failed to read orb file",
@@ -122,16 +126,28 @@ func runOrbValidate(ctx context.Context, client *apiclient.Client, path, orgID s
 		return orbAPIErr(err, path)
 	}
 
-	if !result.Valid {
+	switch {
+	case jsonOut:
+		if err := iostream.PrintJSON(ctx, struct {
+			Valid  bool     `json:"valid"`
+			Errors []string `json:"errors,omitempty"`
+		}{Valid: result.Valid, Errors: result.Errors}); err != nil {
+			return err
+		}
+	case !result.Valid:
 		iostream.ErrPrintln(ctx, "Orb is invalid:")
 		for _, e := range result.Errors {
 			iostream.ErrPrintln(ctx, "  - "+e)
 		}
+	default:
+		iostream.Printf(ctx, "%s Orb is valid.\n", iostream.SymbolOK(ctx))
+	}
+
+	if !result.Valid {
 		return clierrors.New("orb.invalid", "Orb validation failed",
 			strings.Join(result.Errors, "; ")).
 			WithExitCode(clierrors.ExitValidationFail)
 	}
 
-	iostream.Printf(ctx, "%s Orb is valid.\n", iostream.SymbolOK(ctx))
 	return nil
 }
