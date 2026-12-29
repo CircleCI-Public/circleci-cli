@@ -1621,7 +1621,28 @@ func (f *CircleCI) handleListWorkflowJobsV3(w http.ResponseWriter, r *http.Reque
 	}
 	f.mu.RUnlock()
 
-	render.JSON(w, r, map[string]any{"data": jobs})
+	renderPageV3(w, r, jobs)
+}
+
+// renderPageV3 renders the page of items that starts at the offset in
+// page[cursor], with the offset of the page after it in page.next. A page holds
+// page[limit] items, at most 20 as in the API spec, and 20 when no limit is given.
+func renderPageV3(w http.ResponseWriter, r *http.Request, items []any) {
+	offset, _ := strconv.Atoi(r.URL.Query().Get("page[cursor]"))
+	offset = min(max(offset, 0), len(items))
+	limit, err := strconv.Atoi(r.URL.Query().Get("page[limit]"))
+	if err != nil || limit < 1 || limit > 20 {
+		limit = 20
+	}
+	end := min(offset+limit, len(items))
+	var next any
+	if end < len(items) {
+		next = strconv.Itoa(end)
+	}
+	render.JSON(w, r, map[string]any{
+		"data": items[offset:end],
+		"page": map[string]any{"next": next, "prev": nil},
+	})
 }
 
 // WorkflowV3 is a stored workflow served by the workflow-detail
@@ -1720,7 +1741,7 @@ func (f *CircleCI) handleGetWorkflowsV3(w http.ResponseWriter, r *http.Request) 
 	for _, wf := range workflows {
 		items = append(items, workflowV3Entity(wf))
 	}
-	render.JSON(w, r, map[string]any{"data": items})
+	renderPageV3(w, r, items)
 }
 
 // RunV3 is a stored run served by the run-detail, run-search, and my-runs

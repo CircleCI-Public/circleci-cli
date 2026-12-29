@@ -112,19 +112,26 @@ func (c *Client) GetWorkflowV3(ctx context.Context, id uuid.UUID) (*WorkflowV3, 
 
 // GetRunWorkflowsV3 fetches workflows for a run from the V3 API.
 func (c *Client) GetRunWorkflowsV3(ctx context.Context, runID uuid.UUID) ([]WorkflowV3, error) {
-	var resp v3List[workflowWire]
-	_, err := c.main.Call(ctx, httpcl.NewRequest(http.MethodGet, "/api/v3/workflows",
-		filterParam("run_id", runID.String()),
-		httpcl.JSONDecoder(&resp),
-	))
-	if err != nil {
-		return nil, err
+	workflows := []WorkflowV3{}
+	cursor := ""
+	for {
+		var resp v3List[workflowWire]
+		_, err := c.main.Call(ctx, httpcl.NewRequest(http.MethodGet, "/api/v3/workflows",
+			filterParam("run_id", runID.String()),
+			pageCursor(cursor),
+			httpcl.JSONDecoder(&resp),
+		))
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range resp.Data {
+			workflows = append(workflows, w.toWorkflowV3())
+		}
+		if resp.Page.Next == nil || *resp.Page.Next == "" {
+			return workflows, nil
+		}
+		cursor = *resp.Page.Next
 	}
-	workflows := make([]WorkflowV3, len(resp.Data))
-	for i, w := range resp.Data {
-		workflows[i] = w.toWorkflowV3()
-	}
-	return workflows, nil
 }
 
 // RerunOptions selects what a workflow rerun reruns. The zero value reruns every
@@ -335,17 +342,24 @@ func effectiveJobPhase(phase string, startedAt *time.Time) string {
 
 // GetWorkflowJobsV3 returns all jobs for a workflow via the V3 API.
 func (c *Client) GetWorkflowJobsV3(ctx context.Context, workflowID uuid.UUID) ([]WorkflowJobV3, error) {
-	var resp v3List[workflowJobWire]
-	_, err := c.main.Call(ctx, httpcl.NewRequest(http.MethodGet, "/api/v3/jobs",
-		filterParam("workflow_id", workflowID.String()),
-		httpcl.JSONDecoder(&resp),
-	))
-	if err != nil {
-		return nil, err
+	jobs := []WorkflowJobV3{}
+	cursor := ""
+	for {
+		var resp v3List[workflowJobWire]
+		_, err := c.main.Call(ctx, httpcl.NewRequest(http.MethodGet, "/api/v3/jobs",
+			filterParam("workflow_id", workflowID.String()),
+			pageCursor(cursor),
+			httpcl.JSONDecoder(&resp),
+		))
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range resp.Data {
+			jobs = append(jobs, w.toDomain())
+		}
+		if resp.Page.Next == nil || *resp.Page.Next == "" {
+			return jobs, nil
+		}
+		cursor = *resp.Page.Next
 	}
-	jobs := make([]WorkflowJobV3, len(resp.Data))
-	for i, w := range resp.Data {
-		jobs[i] = w.toDomain()
-	}
-	return jobs, nil
 }
