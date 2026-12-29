@@ -49,10 +49,10 @@ func TestDeprecationWarning_SunsetInOutput(t *testing.T) {
 		Description:   "test class",
 		OrgID:         orgID,
 	})
-	fake.ExtraHeaders = http.Header{
+	fake.SetExtraHeaders(http.Header{
 		"Deprecation": []string{"true"},
 		"Sunset":      []string{"Sat, 01 Jan 2028 00:00:00 GMT"},
-	}
+	})
 
 	env := testenv.New(t)
 	env.Token = testToken
