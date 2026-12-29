@@ -1,0 +1,5 @@
+error: No branch to filter by: this directory is not a checkout on a branch.
+
+Suggestions:
+  • Pass --branch <name>
+  • Omit --current-branch to list runs on all branches

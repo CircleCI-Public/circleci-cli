@@ -29,6 +29,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"os/exec"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -174,6 +175,37 @@ func TestTrigger_RefRequired(t *testing.T) {
 			assert.Check(t, cmp.Equal(result.ExitCode, 2))
 			assert.Check(t, golden.String(result.Stderr, "TestTrigger_RefRequired.stderr.txt"))
 			assert.Check(t, cmp.Nil(fake.LastRequest()), "no API call should be made")
+		})
+	}
+}
+
+// TestTrigger_DetachedHead covers a checkout that is on no branch, as CI and
+// `git checkout <sha>` leave it. "HEAD" is not a branch name, so the command must
+// ask for a ref rather than send it.
+func TestTrigger_DetachedHead(t *testing.T) {
+	for _, c := range triggerCommands {
+		t.Run(c.name, func(t *testing.T) {
+			fake, env := setupRunTriggerFake(t)
+
+			dir := t.TempDir()
+			initGitRepoWithRemote(t, dir, "https://github.com/myorg/oauthrepo.git")
+			cmd := exec.Command("git", "checkout", "--detach")
+			cmd.Dir = dir
+			out, err := cmd.CombinedOutput()
+			assert.NilError(t, err, "git checkout --detach: %s", out)
+
+			result := binary.RunCLI(t, binary.RunOpts{
+				Binary:  binaryPath,
+				Args:    c.args,
+				Env:     env.Environ(),
+				WorkDir: dir,
+			})
+
+			assert.Check(t, cmp.Equal(result.ExitCode, 2))
+			assert.Check(t, golden.String(result.Stderr, "TestTrigger_RefRequired.stderr.txt"))
+			for _, req := range fake.AllRequests() {
+				assert.Check(t, req.Method != http.MethodPost, "no run should be created: %s", req.URL.Path)
+			}
 		})
 	}
 }

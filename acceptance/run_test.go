@@ -34,6 +34,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -1935,6 +1936,32 @@ func TestRunList_InvalidStatus(t *testing.T) {
 		Args:    []string{"run", "list", "--project", testSlug, "--status", "succeeded"},
 		Env:     env.Environ(),
 		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 2)) // ExitBadArguments
+	assert.Check(t, golden.String(result.Stderr, t.Name()+".stderr.txt"))
+	assert.Check(t, cmp.Nil(fake.LastRequest()), "no API call should be made")
+}
+
+func TestRunList_CurrentBranch_DetachedHead(t *testing.T) {
+	fake := fakes.NewCircleCI(t)
+
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+
+	dir := t.TempDir()
+	initGitRepoWithRemote(t, dir, "https://github.com/myorg/myrepo.git")
+	cmd := exec.Command("git", "checkout", "--detach")
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	assert.NilError(t, err, "git checkout --detach: %s", out)
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"run", "list", "--current-branch"},
+		Env:     env.Environ(),
+		WorkDir: dir,
 	})
 
 	assert.Check(t, cmp.Equal(result.ExitCode, 2)) // ExitBadArguments
