@@ -231,3 +231,15 @@ task license
 # Tidy go.mod
 task mod-tidy
 ```
+
+#### Build from source
+
+Clone the repository, use the Go version required by [go.mod](./go.mod),
+and run `task build` from the checkout root. The build task writes
+`dist/circleci` by default.
+
+`go install github.com/CircleCI-Public/circleci-cli/cmd/circleci@main`
+is not supported by the current module layout: `go.mod` contains
+`replace` directives, including the local `./clikit` module. Go's
+[version-suffixed install rules](https://go.dev/ref/mod#go-install)
+reject such replacements. Building from the checkout preserves them.
