@@ -30,6 +30,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
+	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/clikit/iostream"
 	"github.com/CircleCI-Public/circleci-cli/clikit/mdtable"
 	"github.com/CircleCI-Public/circleci-cli/internal/apiclient"
@@ -92,6 +93,12 @@ func newListCmd() *cobra.Command {
 				info, err := gitremote.Detect()
 				if err != nil {
 					return cmdutil.GitDetectErr(err, "Or specify the branch explicitly: circleci run list --branch <name>")
+				}
+				if info.Branch == "" {
+					return clierrors.New("run.list.branch_required", "Branch required",
+						"No branch to filter by: this directory is not a checkout on a branch.").
+						WithSuggestions("Pass --branch <name>", "Omit --current-branch to list runs on all branches").
+						WithExitCode(clierrors.ExitBadArguments)
 				}
 				branch = info.Branch
 			}

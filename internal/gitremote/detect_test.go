@@ -337,6 +337,77 @@ func TestDetectFromRemote_NoOriginHEAD(t *testing.T) {
 	assert.Check(t, cmp.Equal(info.DefaultBranch, ""))
 }
 
+// TestDetect_CurrentBranch pins what Branch holds for each kind of checkout. A
+// detached HEAD is on no branch, so Branch must be empty: a value of "HEAD" would
+// be sent to the API as a branch name.
+func TestDetect_CurrentBranch(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		checkout func(commit plumbing.Hash) *git.CheckoutOptions
+		want     string
+	}{
+		{
+			name: "detached HEAD",
+			checkout: func(commit plumbing.Hash) *git.CheckoutOptions {
+				return &git.CheckoutOptions{Hash: commit}
+			},
+			want: "",
+		},
+		{
+			name: "branch with a slash",
+			checkout: func(commit plumbing.Hash) *git.CheckoutOptions {
+				return &git.CheckoutOptions{Hash: commit, Branch: "refs/heads/feature/one", Create: true}
+			},
+			want: "feature/one",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gitconfig.Isolate(t)
+			dir := t.TempDir()
+
+			repo, err := git.PlainInit(dir, false)
+			assert.NilError(t, err)
+			_, err = repo.CreateRemote(&config.RemoteConfig{
+				Name: "origin",
+				URLs: []string{"git@github.com:myorg/myrepo.git"},
+			})
+			assert.NilError(t, err)
+			wt, err := repo.Worktree()
+			assert.NilError(t, err)
+			assert.NilError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("x\n"), 0o644))
+			_, err = wt.Add("README.md")
+			assert.NilError(t, err)
+			commit, err := wt.Commit("init", &git.CommitOptions{
+				Author: &object.Signature{Name: "test", Email: "test@test.com"},
+			})
+			assert.NilError(t, err)
+			assert.NilError(t, wt.Checkout(tc.checkout(commit)))
+
+			cwd, err := os.Getwd()
+			assert.NilError(t, err)
+			t.Cleanup(func() { _ = os.Chdir(cwd) })
+			assert.NilError(t, os.Chdir(dir))
+
+			t.Run("from the remote", func(t *testing.T) {
+				info, err := DetectFromRemote()
+				assert.NilError(t, err)
+				assert.Check(t, cmp.Equal(info.Slug, "gh/myorg/myrepo"))
+				assert.Check(t, cmp.Equal(info.Branch, tc.want))
+			})
+
+			t.Run("from info.yml", func(t *testing.T) {
+				assert.NilError(t, projectref.Write(dir, &projectref.Info{
+					Project: projectref.Project{Slug: "gh/myorg/legacy"},
+				}))
+				info, err := Detect()
+				assert.NilError(t, err)
+				assert.Check(t, cmp.Equal(info.Slug, "gh/myorg/legacy"))
+				assert.Check(t, cmp.Equal(info.Branch, tc.want))
+			})
+		})
+	}
+}
+
 // TestDetectFromRemote_Worktree verifies detection works from inside a linked
 // git worktree. In a worktree, .git is a file pointing at
 // <main>/.git/worktrees/<name>/, which holds only per-worktree state (HEAD);

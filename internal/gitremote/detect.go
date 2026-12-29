@@ -364,12 +364,15 @@ func gitOriginURL(repo *git.Repository) (string, error) {
 	return urls[0], nil
 }
 
-// gitCurrentBranch returns the short name of the checked-out branch, or "HEAD"
-// in detached-HEAD state — matching `git rev-parse --abbrev-ref HEAD`.
+// gitCurrentBranch returns the short name of the checked-out branch, or "" in
+// detached-HEAD state, where there is no current branch.
 func gitCurrentBranch(repo *git.Repository) (string, error) {
 	head, err := repo.Head()
 	if err != nil {
 		return "", err
+	}
+	if !head.Name().IsBranch() {
+		return "", nil
 	}
 	return head.Name().Short(), nil
 }
