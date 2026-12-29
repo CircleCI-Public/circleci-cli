@@ -56,11 +56,8 @@ type CircleCI struct {
 
 	server *httptest.Server
 
-	// ExtraHeaders are added to every response via middleware. Use to inject
-	// Deprecation/Sunset headers without changing individual handler logic.
-	ExtraHeaders http.Header
-
 	mu                                sync.RWMutex
+	extraHeaders                      http.Header // added to every response; see SetExtraHeaders
 	pipelines                         map[string]PipelineV2
 	projects                          map[string][]PipelineV2 // project slug → ordered pipelines
 	jobArtifacts                      map[string][]any        // "slug/jobNumber" → artifacts
@@ -410,7 +407,7 @@ func NewCircleCI(t *testing.T, tokens ...string) *CircleCI {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			f.mu.RLock()
-			for k, vals := range f.ExtraHeaders {
+			for k, vals := range f.extraHeaders {
 				for _, v := range vals {
 					w.Header().Add(k, v)
 				}
@@ -653,6 +650,15 @@ func authExempt(path string) bool {
 		return true
 	}
 	return false
+}
+
+// SetExtraHeaders sets headers added to every response via middleware. Use to
+// inject Deprecation/Sunset headers without changing individual handler logic.
+// It takes the lock, so it is safe once the server is running.
+func (f *CircleCI) SetExtraHeaders(h http.Header) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.extraHeaders = h
 }
 
 // SetPipelineCancelResponse sets the HTTP status code returned for POST /api/v2/pipeline/<id>/cancel.
