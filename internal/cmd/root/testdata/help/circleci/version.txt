@@ -10,7 +10,7 @@ Print version information
 | -------- | ------------------------------------------------------------------------------------- |
 | `--json` | output as JSON (fields: version, commit, modified, latest, outdated, upgrade_command) |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

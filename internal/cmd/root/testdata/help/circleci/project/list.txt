@@ -17,7 +17,7 @@ Aliases: `circleci project ls`
 | `--org-id string` | only projects in this organization UUID                                           |
 | `--slug string`   | resolve one project by slug (e.g. gh/myorg/myrepo)                                |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

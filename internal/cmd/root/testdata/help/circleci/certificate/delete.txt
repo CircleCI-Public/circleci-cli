@@ -17,7 +17,7 @@ Find the certificate ID with `circleci certificate list`.
 | ------------- | ------------------------ |
 | `-f, --force` | skip confirmation prompt |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

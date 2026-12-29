@@ -3,12 +3,13 @@ Work with CircleCI from the command line.
 
 ## Global Flags
 
-| Flag                  | Description                                                  |
-| --------------------- | ------------------------------------------------------------ |
-| `-c, --config string` | Path to config file (default: ~/.config/circleci/config.yml) |
-| `--debug`             | Enable debug logging                                         |
-| `--no-color`          | Disable ANSI color output (same as setting NO_COLOR)         |
-| `-q, --quiet`         | Suppress informational output. Data on stdout is unaffected  |
+| Flag                  | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `-c, --config string` | Path to config file (default: ~/.config/circleci/config.yml)                 |
+| `--debug`             | Enable debug logging                                                         |
+| `--no-color`          | Disable ANSI color output (same as setting NO_COLOR)                         |
+| `-o, --output string` | Output format for commands with JSON support (text or json) (default "text") |
+| `-q, --quiet`         | Suppress informational output. Data on stdout is unaffected                  |
 
 
 ## CI Commands
@@ -87,7 +88,7 @@ the current directory.
 - Write a starter config from the local template: 
   `circleci config generate --template`
 
-#### `circleci config pack <path>`
+#### `circleci config pack <path> [flags]`
 
 Bundle split config files into a single YAML document
 
@@ -97,6 +98,13 @@ accepts, printed to stdout.
 The directory structure maps to YAML keys: .circleci/config.yml merges at the
 top level, and .circleci/jobs/build.yml becomes jobs.build. Files whose names
 begin with "@" merge at the current level instead of nesting under a key.
+
+JSON fields (--json): packed_yaml, warnings[].path/line/message
+
+| Flag     | Description    |
+| -------- | -------------- |
+| `--json` | Output as JSON |
+
 
 **Arguments:**
 
@@ -3088,8 +3096,11 @@ organization's private orb dependencies.
 
 Exit code 7 if the orb is invalid.
 
+JSON fields (--json): valid, errors (when invalid)
+
 | Flag           | Description                                                            |
 | -------------- | ---------------------------------------------------------------------- |
+| `--json`       | Output as JSON                                                         |
 | `--org string` | Organization slug (e.g. gh/myorg) or UUID for private orb dependencies |
 
 

@@ -17,7 +17,7 @@ Push the working tree to a temporary branch and watch its run
 | `--remote string`     | git remote to push the branch to (default "origin")                |
 | `--timeout duration`  | maximum time to watch the run (default 30m0s)                      |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

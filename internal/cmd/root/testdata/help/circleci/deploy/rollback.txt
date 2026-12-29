@@ -21,7 +21,7 @@ Roll back a deployed component to an earlier version
 | `--project string`      | Project slug (e.g. gh/org/repo); defaults to git remote                           |
 | `--reason string`       | Why the rollback was requested; recorded in the audit log                         |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

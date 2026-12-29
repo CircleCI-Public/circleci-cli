@@ -219,6 +219,11 @@ var helpTopics = []helpTopic{
 			%[1]sNO_COLOR%[1]s: set to any value to avoid printing ANSI escape sequences for color output.
 			The %[1]s--no-color%[1]s flag has the same effect.
 
+			%[1]sCIRCLE_OUTPUT%[1]s: set to %[1]sjson%[1]s to request JSON data where %[1]s--json%[1]s is supported, and
+			JSON errors on stderr. The default is %[1]stext%[1]s. An explicit %[1]s--output%[1]s overrides the
+			environment, and an explicit %[1]s--json%[1]s or %[1]s--json=false%[1]s takes precedence over both.
+			Commands that use %[1]s-o%[1]s or %[1]s--output%[1]s for a file or directory keep that meaning.
+
 			%[1]sCIRCLE_NO_COLOR%[1]s: set to any value to disable ANSI color output, same as %[1]sNO_COLOR%[1]s.
 
 			%[1]sCIRCLE_NO_INTERACTIVE%[1]s: set to any value to suppress all interactive prompts.

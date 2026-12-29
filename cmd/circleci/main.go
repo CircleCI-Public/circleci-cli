@@ -29,7 +29,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	clierrors "github.com/CircleCI-Public/circleci-cli/clikit/errors"
 	"github.com/CircleCI-Public/circleci-cli/clikit/jq"
@@ -57,7 +61,13 @@ func run() int {
 
 	rootCmd := root.NewRootCmd(version)
 	rootCmd.SetContext(ctx)
-	if err := rootCmd.Execute(); err != nil {
+	var flagParseFailed bool
+	rootCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		flagParseFailed = true
+		return err
+	})
+	cmd, err := rootCmd.ExecuteC()
+	if err != nil {
 		// Extension binary disappeared between startup scan and exec — show a
 		// clean error rather than leaking the ErrNotFound message.
 		if notFound, ok := errors.AsType[*extension.ErrExtensionBinaryNotFound](err); ok {
@@ -114,31 +124,56 @@ func run() int {
 		if u, ok := errors.AsType[*cmdutil.UnhandledError](err); ok {
 			err = u.CLIError()
 		}
+		jsonOutput := root.JSONOutput(cmd)
+		if !cmd.DisableFlagParsing && (flagParseFailed || !cmd.Flags().Parsed()) {
+			jsonOutput = jsonFlagPresent(cmd, os.Args[1:])
+		}
 		if cliErr, ok := errors.AsType[*clierrors.CLIError](err); ok {
-			if jsonFlagPresent() {
+			if jsonOutput {
 				_, _ = fmt.Fprint(os.Stderr, cliErr.FormatJSON())
 			} else {
 				_, _ = fmt.Fprint(os.Stderr, cliErr.Format())
 			}
 			return cliErr.ExitCode
 		}
-		_, _ = fmt.Fprintln(os.Stderr, err)
+		if jsonOutput {
+			_, _ = fmt.Fprint(os.Stderr, clierrors.New("cli.error", "Command failed", err.Error()).FormatJSON())
+		} else {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+		}
 		return clierrors.ExitGeneralError
 	}
 	return clierrors.ExitSuccess
 }
 
-// jsonFlagPresent reports whether --json appears anywhere in the raw argument
-// list. This is intentionally a simple scan rather than full flag parsing —
-// we only need it to format errors before Cobra has had a chance to run.
-func jsonFlagPresent() bool {
-	for _, arg := range os.Args[1:] {
-		if arg == "--" {
-			break // everything after -- is positional, not a flag
-		}
-		if arg == "--json" || arg == "--json=true" {
-			return true
-		}
+// jsonFlagPresent checks output flags when Cobra could not finish parsing.
+// ParseAll walks known flag values and stops at -- without modifying the
+// command's flags. It can still see output flags after an unknown option.
+func jsonFlagPresent(cmd *cobra.Command, args []string) bool {
+	flags := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
+	flags.ParseErrorsAllowlist.UnknownFlags = true
+	flags.AddFlagSet(cmd.InheritedFlags())
+	flags.AddFlagSet(cmd.Flags())
+	if f := flags.Lookup("json"); f == nil {
+		flags.Bool("json", false, "")
 	}
-	return false
+
+	var jsonSet, jsonOutput bool
+	format := os.Getenv("CIRCLE_OUTPUT")
+	outputFlag := cmd.Root().PersistentFlags().Lookup("output")
+	_ = flags.ParseAll(args, func(flag *pflag.Flag, value string) error {
+		switch {
+		case flag.Name == "json":
+			if enabled, err := strconv.ParseBool(value); err == nil {
+				jsonSet, jsonOutput = true, enabled
+			}
+		case flag == outputFlag:
+			format = value
+		}
+		return nil
+	})
+	if jsonSet {
+		return jsonOutput
+	}
+	return format == "json"
 }

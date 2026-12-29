@@ -14,7 +14,7 @@ Hide or restore an orb in the registry
 | ----------- | ------------------------------------------------- |
 | `--restore` | restore the orb's visibility instead of hiding it |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

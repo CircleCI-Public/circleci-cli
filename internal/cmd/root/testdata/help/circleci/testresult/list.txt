@@ -22,7 +22,7 @@ UUIDs are shown in `circleci job get` and `circleci run get --json`.
 | `--limit int`          | Maximum number of results to show (0 = no limit)                                                                                                                                                                  |
 | `--sort string`        | Sort by name, classname, result or run_time                                                                                                                                                                       |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

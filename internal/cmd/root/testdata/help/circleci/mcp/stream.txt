@@ -12,7 +12,7 @@ Stream the MCP server over HTTP
 | `--log-level string` | Log level (debug, info, warn, error)    |
 | `--port int`         | port number to listen on (default 8080) |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Details
 

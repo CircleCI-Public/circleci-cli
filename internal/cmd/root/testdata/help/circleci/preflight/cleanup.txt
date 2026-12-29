@@ -16,7 +16,7 @@ Delete preflight branches left on the remote
 | `--project string`  | project slug (e.g. gh/org/repo); defaults to git remote |
 | `--remote string`   | git remote to delete branches from (default "origin")   |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

@@ -21,7 +21,7 @@ When omitted, the latest run for the current branch is watched.
 | `--sha string`        | Watch run for this commit SHA; polls up to 2m if not yet created       |
 | `--timeout duration`  | Maximum time to wait for run completion (default 30m0s)                |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

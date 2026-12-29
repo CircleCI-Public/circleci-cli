@@ -18,7 +18,7 @@ Send feedback about the CLI to CircleCI
 | `--tool string`     | CLI command or MCP tool the feedback is about (e.g. "run get")                                              |
 | `--type string`     | Only for a Function: missing_function, function_gap, function_failed, function_declined or function_other   |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 
