@@ -377,9 +377,7 @@ func displayRun(ctx context.Context, client *apiclient.Client, r *apiclient.RunV
 		return err
 	}
 
-	u := cmdutil.RunURL(appURL, r.ID)
-
-	printRun(ctx, out, u)
+	printRun(ctx, out, appURL)
 	return nil
 }
 
@@ -429,7 +427,7 @@ func runSummaryMarkdown(ctx context.Context, client *apiclient.Client, r *apicli
 	if err != nil {
 		return "", err
 	}
-	return runMarkdown(out, cmdutil.RunURL(appURL, r.ID)), nil
+	return runMarkdown(ctx, out, appURL), nil
 }
 
 // createdWindow resolves the explicit [from, to] creation-time window for an
@@ -577,7 +575,7 @@ func runGetInteractive(ctx context.Context, client *apiclient.Client, projectSlu
 			return job.ResourceUsageMarkdown(ctx, client, jobID)
 		},
 		RenderMarkdown: func(md string, width int) string {
-			return iostream.RenderMarkdownAt(ctx, md, width)
+			return iostream.RenderMarkdownAt(iostream.WithInlineHyperlinks(ctx), md, width)
 		},
 	})
 
@@ -1079,15 +1077,15 @@ func deriveDisplayStatus(r runGetOutput) string {
 	return apiclient.PhaseOutcomeStatus(r.Phase, r.Outcome, r.CurrentOutcome)
 }
 
-func printRun(ctx context.Context, r runGetOutput, u string) {
-	iostream.PrintMarkdown(ctx, runMarkdown(r, u))
+func printRun(ctx context.Context, r runGetOutput, appURL string) {
+	iostream.PrintMarkdown(iostream.WithInlineHyperlinks(ctx), runMarkdown(ctx, r, appURL))
 }
 
 // runMarkdown builds the run summary as markdown (the whole run and every
 // workflow's jobs). printRun pages it via iostream; the interactive run-get flow
 // renders it into its own in-flow pager (see RenderRunSummary) so esc returns to
 // the workflow picker instead of quitting.
-func runMarkdown(r runGetOutput, u string) string {
+func runMarkdown(ctx context.Context, r runGetOutput, appURL string) string {
 	var md strings.Builder
 	md.WriteString("# Run\n")
 
@@ -1109,7 +1107,7 @@ func runMarkdown(r runGetOutput, u string) string {
 			_, _ = fmt.Fprintf(&md, "- Author: %s\n", r.Commit.AuthorName)
 		}
 	}
-	_, _ = fmt.Fprintf(&md, "- URL: %s\n", u)
+	_, _ = fmt.Fprintf(&md, "- URL: %s\n", cmdutil.RunURL(appURL, r.ID))
 	_, _ = fmt.Fprintf(&md, "- Status: %s\n", deriveDisplayStatus(r))
 	_, _ = fmt.Fprintf(&md, "- Created: %s\n", cmdutil.DisplayTimeSeconds(r.CreatedAt))
 
@@ -1150,7 +1148,7 @@ func runMarkdown(r runGetOutput, u string) string {
 			md.WriteString("#### Jobs\n")
 			mdTable := mdtable.New("Name", "Status", "Duration", "Type", "ID")
 			for _, j := range w.Jobs {
-				mdTable.Row(j.Name, apiclient.PhaseOutcomeStatus(j.Phase, j.Outcome, j.CurrentOutcome), j.Duration, j.Type, "`"+j.ID.String()+"`")
+				mdTable.Row(j.Name, apiclient.PhaseOutcomeStatus(j.Phase, j.Outcome, j.CurrentOutcome), j.Duration, j.Type, cmdutil.JobIDMarkdown(ctx, j.ID, cmdutil.JobURL(appURL, w.ID, j.ID)))
 			}
 			md.WriteString(mdTable.Render())
 		}

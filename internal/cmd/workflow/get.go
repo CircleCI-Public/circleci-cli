@@ -176,9 +176,7 @@ func runGet(ctx context.Context, client *apiclient.Client, idStr string, jsonOut
 		return err
 	}
 
-	u := cmdutil.WorkflowURL(appURL, id)
-
-	printGet(ctx, out, u)
+	printGet(ctx, out, appURL)
 	return nil
 }
 
@@ -227,25 +225,25 @@ func SummaryMarkdown(ctx context.Context, client *apiclient.Client, id uuid.UUID
 	if err != nil {
 		return "", err
 	}
-	return workflowMarkdown(out, cmdutil.WorkflowURL(appURL, id)), nil
+	return workflowMarkdown(ctx, out, appURL), nil
 }
 
-func printGet(ctx context.Context, w workflowGetOutput, u string) {
-	iostream.PrintMarkdown(ctx, workflowMarkdown(w, u))
+func printGet(ctx context.Context, w workflowGetOutput, appURL string) {
+	iostream.PrintMarkdown(iostream.WithInlineHyperlinks(ctx), workflowMarkdown(ctx, w, appURL))
 }
 
 // workflowMarkdown builds the workflow summary as markdown (the workflow and its
 // jobs). printGet pages it via iostream; the interactive run-get flow renders it
 // into its own in-flow pager (see SummaryMarkdown) so esc returns to the job
 // picker instead of quitting.
-func workflowMarkdown(w workflowGetOutput, u string) string {
+func workflowMarkdown(ctx context.Context, w workflowGetOutput, appURL string) string {
 	var md strings.Builder
 	md.WriteString("# Workflow\n")
 
 	_, _ = fmt.Fprintf(&md, "- ID: `%s`\n", w.ID)
 	_, _ = fmt.Fprintf(&md, "- Name: %s\n", w.Name)
 	_, _ = fmt.Fprintf(&md, "- Run: `%s`\n", w.RunID)
-	_, _ = fmt.Fprintf(&md, "- URL: %s\n", u)
+	_, _ = fmt.Fprintf(&md, "- URL: %s\n", cmdutil.WorkflowURL(appURL, w.ID))
 	_, _ = fmt.Fprintf(&md, "- Status: %s\n", apiclient.PhaseOutcomeStatus(w.Phase, w.Outcome, w.CurrentOutcome))
 	_, _ = fmt.Fprintf(&md, "- Created: %s\n", cmdutil.DisplayTimeSeconds(w.CreatedAt))
 	if w.EndedAt != nil {
@@ -256,7 +254,7 @@ func workflowMarkdown(w workflowGetOutput, u string) string {
 		_, _ = fmt.Fprintf(&md, "\n## Jobs\n")
 		table := mdtable.New("Name", "Status", "Duration", "Type", "ID")
 		for _, j := range w.Jobs {
-			table.Row(j.Name, apiclient.PhaseOutcomeStatus(j.Phase, j.Outcome, j.CurrentOutcome), j.Duration, j.Type, "`"+j.ID.String()+"`")
+			table.Row(j.Name, apiclient.PhaseOutcomeStatus(j.Phase, j.Outcome, j.CurrentOutcome), j.Duration, j.Type, cmdutil.JobIDMarkdown(ctx, j.ID, cmdutil.JobURL(appURL, w.ID, j.ID)))
 		}
 		md.WriteString(table.Render())
 	}
