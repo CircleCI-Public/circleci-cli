@@ -17,7 +17,7 @@ Use `circleci signing-config list` to find the ID.
 | ------------- | ------------------------ |
 | `-f, --force` | skip confirmation prompt |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

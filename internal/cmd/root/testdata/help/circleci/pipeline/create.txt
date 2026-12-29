@@ -24,7 +24,7 @@ Create a pipeline definition
 | `--project string`                 | Project slug (e.g. gh/org/repo); defaults to git remote                               |
 | `--project-id string`              | Project UUID (overrides --project)                                                    |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

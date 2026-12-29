@@ -21,7 +21,7 @@ shares that name, use `--filter classname=<value>` to disambiguate.
 | `--json`           | Output as JSON                                                                    |
 | `--plain`          | Print only the raw test message, verbatim and unformatted                         |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

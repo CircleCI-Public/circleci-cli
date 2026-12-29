@@ -25,7 +25,7 @@ Guided onboarding: generate config, sign up, connect project
 | `--scan`                       | Skip prompt: set up this repo on CircleCI                                           |
 | `--signup`                     | Skip prompt: sign up for CircleCI                                                   |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

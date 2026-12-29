@@ -14,7 +14,7 @@ Validate and print expanded orb YAML
 | -------------- | ---------------------------------------------------------------------- |
 | `--org string` | Organization slug (e.g. gh/myorg) or UUID for private orb dependencies |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

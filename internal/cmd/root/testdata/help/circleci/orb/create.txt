@@ -17,7 +17,7 @@ Reserve an orb name in a namespace
 | `--json`      | Output as JSON                                                                    |
 | `--private`   | create as a private orb                                                           |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

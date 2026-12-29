@@ -16,7 +16,7 @@ the current directory.
 | `--json`     | Output as JSON                                                            |
 | `--template` | write a starter config from a local template instead of printing a prompt |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

@@ -18,7 +18,7 @@ non-interactive mode it is used automatically.
 | `--json`       | Output as JSON                    |
 | `--org string` | organization slug (e.g. gh/myorg) |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

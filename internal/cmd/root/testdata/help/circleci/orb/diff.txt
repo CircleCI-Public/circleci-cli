@@ -15,7 +15,7 @@ Show a unified diff between two orb versions
 | `--from string` | the first version (semver e.g. 1.0.0, or a dev label e.g. dev:my-branch) |
 | `--to string`   | the second version, in the same form as --from                           |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

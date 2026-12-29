@@ -16,7 +16,7 @@ Aliases: `circleci function ls`
 | `--json`              | Output as JSON                                                                    |
 | `--pinned`            | list the functions declared in the local config                                   |
 
-Global flags: `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

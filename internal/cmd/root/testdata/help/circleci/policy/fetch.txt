@@ -18,7 +18,7 @@ When omitted, the full policy bundle is fetched.
 | `--org string`            | Organization slug (e.g. gh/myorg) or UUID (required)                              |
 | `--policy-context string` | Policy context (default "config")                                                 |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

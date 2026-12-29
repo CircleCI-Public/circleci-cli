@@ -16,7 +16,7 @@ Aliases: `circleci deploy ls`
 | `--org-wide`       | list deploys across all projects in the org                                       |
 | `--project string` | Project slug (e.g. gh/org/repo); defaults to git remote                           |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

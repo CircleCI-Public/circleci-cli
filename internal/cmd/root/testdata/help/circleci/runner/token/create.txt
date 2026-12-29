@@ -17,7 +17,7 @@ in the form `namespace/name` (for example, `my-org/my-runner`) or as its ID.
 | `--json`            | Output as JSON                                                                    |
 | `--nickname string` | Human-readable nickname for the token                                             |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 

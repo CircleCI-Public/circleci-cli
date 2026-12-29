@@ -14,7 +14,7 @@ Aliases: `circleci project trigger rm`
 | `--project string`    | project slug (e.g. gh/org/repo); only needed for a project's OAuth trigger |
 | `--project-id string` | project UUID (overrides --project)                                         |
 
-Global flags: `-c, --config`, `--debug`, `--no-color`, `-q, --quiet` — see `circleci --help`.
+Global flags: `-c, --config`, `--debug`, `--no-color`, `-o, --output`, `-q, --quiet` — see `circleci --help`.
 
 ## Examples
 
