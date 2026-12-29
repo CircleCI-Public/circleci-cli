@@ -25,6 +25,7 @@ package acceptance_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -190,6 +191,42 @@ func TestRunWatch_Failed(t *testing.T) {
 		assert.Check(t, cmp.Equal(props["run_status"], "failed"))
 		assert.Check(t, cmp.Equal(props["run_final_status"], "failed"))
 	})
+}
+
+// --- failed workflow past the first page of the run's workflows → exit 1 ---
+
+func TestRunWatch_FailedOnSecondPage(t *testing.T) {
+	runID := "f0000000-0000-4000-8000-00000000fa21"
+
+	fake := fakes.NewCircleCI(t)
+	addProjectBySlug(fake, watchSlug, watchProjectID)
+	fake.AddRunV3(runID, watchProjectID,
+		fakeRunV3(runID, watchProjectID, "ended", "failed", "main", "abc1234def5678"))
+	var workflows []fakes.WorkflowV3
+	for i := 1; i <= 21; i++ {
+		outcome := "succeeded"
+		if i == 21 {
+			outcome = "failed"
+		}
+		workflows = append(workflows, fakeWorkflowV3(
+			fmt.Sprintf("b0000000-0000-4000-8000-0000000fa2%02d", i),
+			fmt.Sprintf("build-%d", i), runID, watchProjectID, "ended", outcome))
+	}
+	fake.AddRunWorkflowsV3(runID, workflows...)
+
+	env := testenv.New(t)
+	env.Token = testToken
+	env.CircleCIURL = fake.URL()
+
+	result := binary.RunCLI(t, binary.RunOpts{
+		Binary:  binaryPath,
+		Args:    []string{"run", "watch", runID},
+		Env:     env.Environ(),
+		WorkDir: t.TempDir(),
+	})
+
+	assert.Check(t, cmp.Equal(result.ExitCode, 1), "stderr: %s", result.Stderr)
+	assert.Check(t, cmp.Contains(result.Stderr, "failed"), "stderr: %s", result.Stderr)
 }
 
 // --- failed pipeline with a failed job → suggests viewing logs ---
