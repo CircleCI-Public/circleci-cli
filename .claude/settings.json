@@ -13,22 +13,19 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash(git commit*)",
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "cd ${CLAUDE_PROJECT_DIR:-.} \u0026\u0026 task test",
+            "if": "Bash(git commit*)",
+            "command": "grep -q 'git commit' || exit 0; cd ${CLAUDE_PROJECT_DIR:-.} \u0026\u0026 task test \u003e\u00262 || exit 2",
             "timeout": 300
           },
           {
             "type": "command",
-            "command": "cd ${CLAUDE_PROJECT_DIR:-.} \u0026\u0026 task check",
+            "if": "Bash(git commit*)",
+            "command": "grep -q 'git commit' || exit 0; cd ${CLAUDE_PROJECT_DIR:-.} \u0026\u0026 task check \u003e\u00262 || exit 2",
             "timeout": 60
-          },
-          {
-            "type": "command",
-            "command": "cd ${CLAUDE_PROJECT_DIR:-.} \u0026\u0026 task fix",
-            "timeout": 30
           }
         ]
       }
